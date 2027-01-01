@@ -201,7 +201,7 @@ def profile(d, user):
             None,
             "welcome",
             d.settings().welcome_credits,
-            "Welcome to InterviewMate AI",
+            "Welcome to AI Smart Interviewer",
         )
     p = d.one("select * from profiles where id=%s", uid)
     check(p["account_status"] == "active", "Account suspended")

@@ -37,7 +37,7 @@ export async function api(path: string, method = "GET", data?: unknown) {
     a.href = URL.createObjectURL(await r.blob());
     a.download = decodeURIComponent(
       r.headers.get("Content-Disposition")?.split("''")[1] ||
-        "InterviewMate.pdf",
+        "AI_Smart_Interviewer.pdf",
     );
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);

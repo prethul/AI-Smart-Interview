@@ -417,3 +417,70 @@ def test_openai_queue(monkeypatch):
     assert reports.report(i, u)["model_version"].startswith("openai:")
     with db() as d:
         assert sessions.quota(d, d.settings())["today"] == 2
+
+
+def live_session(monkeypatch, n):
+    from app import live
+    monkeypatch.setattr(sessions, "DEMO", False)
+    monkeypatch.setattr(live, "DEMO", False)
+    monkeypatch.setenv("GEMINI_LIVE_ENABLED", "true")
+    u = user(n)
+    r = sessions.create(setup_data(live_voice=True), u)
+    sessions.start(r["id"], u)
+    return live, u, r["id"]
+
+
+def test_live_transcript_ownership_retry_and_settlement(monkeypatch):
+    live, u, i = live_session(monkeypatch, 71)
+    with db() as d:
+        d.run("update interviews set interaction_id='synthetic' where id=%s", i)
+    turn = live.Turn(number=1, question="How did you test it?", answer="I simulated a disconnect and checked that messages were delivered once.")
+    with pytest.raises(HTTPException):
+        live.save_turn(i, turn, user(72))
+    for _ in range(2):
+        live.save_turn(i, turn, u)
+    assert len(sessions.status(i, u)["turns"]) == 1
+    assert account.credits(u)["balance"] == 200
+    assert account.credits(u)["reserved_credits"] == 50
+    sessions.complete(i, u)
+    worker.work()
+    assert account.credits(u)["balance"] == 150
+    assert account.credits(u)["reserved_credits"] == 0
+
+
+def test_live_provider_failure_releases_hold(monkeypatch):
+    live, u, i = live_session(monkeypatch, 73)
+    import httpx
+    def limited(self, url, **kw):
+        return httpx.Response(429, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx.Client, "post", limited)
+    with pytest.raises(HTTPException) as exc:
+        live.token(i, u)
+    assert exc.value.status_code == 429
+    assert sessions.status(i, u)["status"] == "failed"
+    assert account.credits(u)["available"] == 200
+    assert not any(t["transaction_type"] == "charge" for t in account.ledger(u))
+
+
+@pytest.mark.skipif(os.getenv("PIKU_LIVE_SMOKE") != "true", reason="Opt-in Google connection using invented data")
+def test_scoped_gemini_interaction(monkeypatch):
+    from google import genai
+    import asyncio
+    live, u, i = live_session(monkeypatch, 74)
+    grant = live.token(i, u)
+    assert grant["authToken"].startswith("auth_tokens/")
+    async def talk():
+        ai_client = genai.Client(api_key=grant["authToken"], http_options={"api_version": "v1beta"})
+        async with ai_client.aio.interactions.connect(grant["interactionId"], api_version="v1beta") as call:
+            await call.send("For this sample interview I built an anonymous chat app with Socket.IO. Ask one follow-up.")
+            heard_audio, words = False, []
+            async for event in call.receive():
+                if event.event_type == "output.audio.append":
+                    heard_audio = bool(event.data)
+                if event.event_type == "output.transcript.delta":
+                    words.append(event.text or "")
+                if heard_audio and words and event.event_type == "interaction.status_update" and event.status == "idle":
+                    break
+            await call.complete()
+            assert heard_audio and len("".join(words).strip()) > 8
+    asyncio.run(asyncio.wait_for(talk(), timeout=45))

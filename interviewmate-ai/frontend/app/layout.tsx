@@ -6,7 +6,7 @@ import "./style.css";
 import "./workspace.css";
 import "./studio.css";
 export const metadata = {
-  title: "InterviewMate AI — Practice Smarter. Interview Better. Get Hired.",
+  title: "AI Smart Interviewer | Practice with Piku",
   description: "Practice realistic voice interviews in English and Bangla.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
