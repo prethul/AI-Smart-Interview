@@ -1,0 +1,72 @@
+import {useState,useEffect,useRef} from "react"
+import {Mic,Volume2,Square,Camera} from "lucide-react"
+import {Brand,Orb,useVoice} from "../components/voice"
+import {Loading,Modal} from "../components/ui"
+import {Row,action,error,interview,report,useData} from "../lib/client"
+import {api,base,headers,demo} from "../lib/api"
+function Online(){
+const [online,set]=useState(true)
+useEffect(()=>{const update=()=>set(navigator.onLine);update();window.addEventListener("offline",update);window.addEventListener("online",update);return()=>{window.removeEventListener("offline",update);window.removeEventListener("online",update)}},[])
+return <small className="row"><span className="dot" style={{background:online?"#10b981":"orange"}}/>{online?"Online":"Offline · reconnect to save"}</small>}
+export function Device({u}:{u:Row}){
+const [data,set]=useState<Row>(),[voices,load]=useState<SpeechSynthesisVoice[]>([]),[busy,wait]=useState(false),[cam,toggle]=useState(false)
+const video=useRef<HTMLVideoElement>(null),v=useVoice(()=>{},data?.language)
+useEffect(()=>{set(JSON.parse(sessionStorage.setup||"{}"));const update=()=>load(window.speechSynthesis?.getVoices()||[]);update();window.speechSynthesis?.addEventListener("voiceschanged",update);return()=>window.speechSynthesis?.removeEventListener("voiceschanged",update)},[])
+useEffect(()=>{if(!cam)return;let live=true,s:MediaStream|undefined
+navigator.mediaDevices?.getUserMedia({video:true}).then(stream=>{if(live&&video.current){s=stream;video.current.srcObject=s}else stream.getTracks().forEach(t=>t.stop())}).catch(()=>{toggle(false);error(Error("Camera unavailable"))})
+return()=>{live=false;s?.getTracks().forEach(t=>t.stop())}},[cam])
+if(!data)return <Loading/>
+if(!data.request_id)return <a className="btn" href={interview("setup")}>Set up an interview</a>
+async function start(){wait(true);v.stop();toggle(false);const r=await action("/interviews",data);if(r){sessionStorage.removeItem("setup");sessionStorage.current=r.id;location.assign(interview("waiting"))}else wait(false)}
+return <article className="stack narrow"><Online/><h2>Device check</h2><strong>{data.job_role} · {data.language}</strong>
+<p>{"SpeechRecognition" in window||"webkitSpeechRecognition" in window?"Speech recognition available. Your browser may send audio to its external speech service.":"Speech recognition unavailable. Use typed answers."} Voice and Bangla support depend on your device. Text answers are always available.</p>
+<label>Playback voice<select defaultValue={localStorage.voice||""} onChange={e=>localStorage.voice=e.target.value}><option value="">Language default</option>{voices.map(x=><option key={x.voiceURI} value={x.name}>{x.name} · {x.lang}</option>)}</select></label>
+<label>Speech speed<input type="range" min=".6" max="1.6" step=".1" defaultValue={localStorage.speed||1} onChange={e=>localStorage.speed=e.target.value}/></label>
+<progress max={1} value={v.level}/><div className="row"><button onClick={()=>v.state==="Listening"?v.stop():v.listen("",true)}><Mic/>{v.state==="Listening"?"Stop":"Test mic"}</button><button onClick={()=>v.speak(data.language==="Bangla"?"আপনি কি প্রস্তুত?":"Are you ready for your interview?")}><Volume2/>Test speaker</button><button onClick={()=>toggle(!cam)}><Camera/>{cam?"Disable":"Preview"} camera</button></div>{cam&&<video autoPlay muted playsInline ref={video}/>}<small>{v.error} Camera stays on this device. Testing is free.</small>
+<Modal heading={"This interview will cost "+u.interview_cost+" credits."} label="Continue to interview"><p>Current balance {u.wallet.available}<br/>Interview cost {u.interview_cost}<br/>Remaining balance {u.wallet.available-u.interview_cost}</p><button className="btn" disabled={busy} onClick={start}>Confirm & Start</button></Modal></article>}
+export function Room({id}:{id:string}){
+const [current,set]=useState(id==="waiting"?"":id)
+useEffect(()=>{if(id==="waiting")set(sessionStorage.current||"")},[id])
+return current?<Session id={current}/>:<a href="/dashboard">Return to dashboard</a>}
+function clock(s:number){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function Session({id}:{id:string}){
+const path="/interviews/"+id
+const query=useData(path,4000),r=query.data as Row|undefined,q=r?.question
+const [text,write]=useState(""),[busy,wait]=useState(false),[time,update]=useState(0),[saved,mark]=useState(""),dirty=useRef(false)
+function change(s:string){dirty.current=true;write(s);mark("Saving…")}
+const v=useVoice(change,r?.language)
+useEffect(()=>{if(!r)return
+const start=Date.now(),server=Date.parse(r.server_time)
+update(server)
+const t=setInterval(()=>update(server+Date.now()-start),250)
+return()=>clearInterval(t)},[r?.server_time])
+useEffect(()=>{
+if(r?.status==="ready"){api(path+"/start","POST").then(()=>query.refetch()).catch(error)}
+if(r?.status==="completed")location.replace(report(id))
+if(!["waiting","pending","preparing"].includes(r?.status))return
+const abort=new AbortController()
+async function subscribe(){const reader=(await fetch(base+path+"/events",{headers:await headers(),signal:abort.signal})).body?.getReader();if(!reader)return
+while(!abort.signal.aborted){const {value,done}=await reader.read();if(done)break;if(value&&!new TextDecoder().decode(value).includes('"'+r?.status+'"'))query.refetch()}}
+subscribe().catch(()=>{});return()=>abort.abort()
+},[r?.status])
+useEffect(()=>{dirty.current=false;write(q?.answer_text||"");mark("");if(q)v.speak((r?.current_number===1?(r.language==="Bangla"?"স্বাগতম। ":"Welcome. "):"")+q.question_text);return()=>v.stop()},[q?.id])
+useEffect(()=>{if(!q||busy||!dirty.current)return
+let live=true;const save=async()=>{try{await api(path+"/answer","POST",{question_id:q.id,answer_text:text,draft:true});if(live){mark("Draft saved");dirty.current=false}}catch{if(live)mark("Connection interrupted. Retrying…")}}
+const t=setTimeout(save,300);return()=>{live=false;clearTimeout(t)}},[text,q?.id,busy,r?.server_time])
+if(!r)return <Loading error={query.error}/>
+const left=(end:string)=>Math.max(0,Math.ceil((Date.parse(end)-(time||Date.parse(r.server_time)))/1000))
+async function send(skip=false,end=false){if(busy)return;wait(true);v.stop()
+try{if(q)await api(path+"/answer","POST",{question_id:q.id,answer_text:text,skipped:skip,draft:end})
+if(end)await api(path+"/complete","POST")
+await query.refetch()}catch(e){error(e)}finally{wait(false)}}
+async function cancel(){if(await action(path+"/cancel"))location.assign("/dashboard")}
+if(!q)return <div className="narrow stack center"><Brand/><Orb state="Processing"/><h2>{{waiting:"All interview rooms are currently busy.",preparing:"Preparing your questions…",pending:"Report pending",failed:"We couldn’t finish this session.",cancelled:"Session closed",ready:"Starting interview…",completed:"Report ready"}[r.status as string]}</h2>
+{r.position&&<p>Your position in the queue: {r.position}. Your interview will begin when a room and provider quota are available.</p>}
+{r.status==="pending"&&<p>Your saved answers are queued for evaluation. When quota is limited, your report may take longer. Check history at any time.</p>}
+{r.status==="failed"&&<p>Generation or evaluation failed. Reserved credits have been released or your charge refunded.</p>}
+{["waiting","preparing"].includes(r.status)&&<button onClick={cancel}>Cancel waiting</button>}<a href="/dashboard">Return to dashboard</a></div>
+const listening=v.state==="Listening",seconds=Math.min(r.answer_time,left(r.answer_end))
+return <div className="stack"><div className="row between"><Brand/><strong>{r.job_role} · {r.difficulty}</strong><Online/><b>{clock(left(r.expires_at))}</b><button onClick={()=>{if(confirm("End now and evaluate saved answers? Credits will remain spent."))send(false,true)}}>End interview</button></div>
+{demo&&<small>Local demo · Fixture assessment</small>}<div className="room"><article className="center"><Orb state={busy?"Processing":v.state} level={v.level}/><b>{busy?"Saving…":v.state==="Idle"?"Ready for your answer":v.state}</b><h2>{q.question_text}</h2><button onClick={()=>v.speak(q.question_text)}><Volume2/>Repeat question</button></article>
+<article className="stack"><div className="row between"><strong>Question {r.current_number} of {r.question_count}</strong><b>{seconds}s</b></div><progress max={r.question_count} value={r.current_number}/><label>Live transcript<textarea className="min-h-52" disabled={busy||!seconds} value={text} maxLength={1800} onChange={e=>{if(listening)v.stop();change(e.target.value)}} placeholder="Start speaking or type your answer…"/></label><small role="status">{v.error||saved||"Edit before submitting. Answers autosave."}</small></article></div>
+<div className="row controls bar"><button className="mic" aria-label={listening?"Stop microphone":"Start answer"} disabled={busy||!seconds} onClick={()=>listening?v.stop():v.listen(text)}>{listening?<Square/>:<Mic/>}</button><button disabled={busy} onClick={()=>send(true)}>Skip</button><button className="btn" disabled={busy||!text.trim()} onClick={()=>send()}>Submit answer</button></div></div>}
