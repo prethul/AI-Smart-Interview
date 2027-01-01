@@ -31,8 +31,9 @@ export function Device({ u }: { u: Row }) {
     [voices, load] = useState<SpeechSynthesisVoice[]>([]),
     [busy, wait] = useState(false),
     [cam, toggle] = useState(false);
+  const [sample, setSample] = useState("");
   const video = useRef<HTMLVideoElement>(null),
-    v = useVoice(() => {}, data?.language);
+    v = useVoice(setSample, data?.language);
   useEffect(() => {
     set(JSON.parse(sessionStorage.setup || "{}"));
     const update = () => load(window.speechSynthesis?.getVoices() || []);
@@ -87,13 +88,14 @@ export function Device({ u }: { u: Row }) {
       <strong>
         {data.job_role} · {data.language}
       </strong>
-      <p>
-        {"SpeechRecognition" in window || "webkitSpeechRecognition" in window
-          ? "Speech recognition available. Your browser may send audio to its external speech service."
-          : "Speech recognition unavailable. Use typed answers."}{" "}
-        Voice and Bangla support depend on your device. Text answers are always
-        available.
-      </p>
+      <p role="status">{v.guidance}</p>
+      {v.canInstall && (
+        <button onClick={v.install}>Install on-device speech</button>
+      )}
+      <small>
+        Text answers are always available. Sample speech is not saved to your
+        interview.
+      </small>
       <label>
         Playback voice
         <select
@@ -130,6 +132,19 @@ export function Device({ u }: { u: Row }) {
           {v.state === "Listening" ? "Stop" : "Test mic"}
         </button>
         <button
+          disabled={
+            v.state === "Listening" ||
+            v.pack === "checking" ||
+            v.pack === "downloading"
+          }
+          onClick={() => {
+            setSample("");
+            void v.listen();
+          }}
+        >
+          Test transcription
+        </button>
+        <button
           onClick={() =>
             v.speak(
               data.language === "Bangla"
@@ -146,6 +161,7 @@ export function Device({ u }: { u: Row }) {
           {cam ? "Disable" : "Preview"} camera
         </button>
       </div>
+      {sample && <output>Sample transcript · {sample}</output>}
       {cam && <video autoPlay muted playsInline ref={video} />}
       <small>{v.error} Camera stays on this device. Testing is free.</small>
       <Modal
@@ -422,6 +438,9 @@ function Session({ id }: { id: string }) {
           <small role="status">
             {v.error || saved || "Edit before submitting. Answers autosave."}
           </small>
+          {v.canInstall && (
+            <button onClick={v.install}>Install on-device speech</button>
+          )}
         </article>
       </div>
       <div className="row controls bar">

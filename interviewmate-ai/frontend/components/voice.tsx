@@ -105,7 +105,69 @@ export function Orb({
     </div>
   );
 }
+function recognition() {
+  return (
+    (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+  );
+}
+
+const speechErrors: Record<string, string> = {
+  "not-allowed": "Allow microphone access for this site, then try again.",
+  "service-not-allowed":
+    "Speech recognition is disabled by your browser. Check its speech settings.",
+  "audio-capture":
+    "Could not capture audio. Check the selected microphone and close other recording apps.",
+  "no-speech": "No speech detected. Check the mic level and speak again.",
+  network:
+    "The browser could not reach its speech service. Try on-device recognition or type your answer.",
+  "language-not-supported":
+    "This speech language is unavailable. Check the language pack or type your answer.",
+  aborted: "Listening stopped. Press the mic to resume.",
+};
+
 export function useVoice(change: (s: string) => void, language = "English") {
+  const lang = language === "Bangla" ? "bn-BD" : "en-US";
+  const [pack, setPack] = useState("checking");
+  const [brave, setBrave] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setBrave("brave" in navigator);
+    const R = recognition();
+    setPack("checking");
+    async function check() {
+      let result = R ? "unavailable" : "unsupported";
+      try {
+        if (R?.available)
+          result = await R.available({ langs: [lang], processLocally: true });
+      } catch {
+        /* Some browsers restrict local speech checks. */
+      }
+      if (live) setPack(result);
+    }
+    void check();
+    return () => {
+      live = false;
+    };
+  }, [lang]);
+  useEffect(() => {
+    if (pack !== "downloading") return;
+    let live = true;
+    const timer = setInterval(async () => {
+      try {
+        const result = await recognition().available({
+          langs: [lang],
+          processLocally: true,
+        });
+        if (live && result === "available") setPack(result);
+      } catch {
+        /* The install promise handles errors. */
+      }
+    }, 2500);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [pack, lang]);
   const [state, set] = useState("Idle"),
     [error, warn] = useState(""),
     [level, meter] = useState(0);
@@ -115,12 +177,48 @@ export function useVoice(change: (s: string) => void, language = "English") {
   function stop() {
     version.current++;
     window.speechSynthesis?.cancel();
-    rec.current?.abort();
+    const previous = rec.current;
+    rec.current = null;
+    previous?.abort();
     cleanup.current();
     meter(0);
     set("Idle");
   }
   useEffect(() => () => stop(), []);
+  async function install() {
+    stop();
+    warn("");
+    setPack("downloading");
+    try {
+      const options = { langs: [lang], processLocally: true };
+      const R = recognition();
+      if (!(await R.install(options))) throw Error();
+      setPack(await R.available(options));
+    } catch {
+      setPack("downloadable");
+      warn(
+        "Language pack was not installed. Allow the browser download and try again.",
+      );
+    }
+  }
+  const canInstall =
+    pack === "downloadable" && typeof recognition()?.install === "function";
+  const guidance =
+    pack === "checking"
+      ? "Checking speech recognition…"
+      : pack === "available"
+        ? "On-device speech recognition is ready (" + lang + ")."
+        : pack === "downloading"
+          ? "Downloading the speech language pack…"
+          : canInstall
+            ? "Download the " +
+              lang +
+              " language pack to transcribe on this device."
+            : brave && lang === "en-US"
+              ? "Brave speech is unavailable. Check On-device speech recognition in brave://settings/privacy or brave://flags/#brave-on-device-speech-recognition, then relaunch Brave."
+              : brave || pack === "unsupported"
+                ? "Speech recognition is unavailable for this language. Type your answer or use Windows voice typing (Win + H)."
+                : "Your browser may send audio to an external speech service. Test transcription before starting.";
   function speak(s: string) {
     stop();
     warn("");
@@ -166,7 +264,10 @@ export function useVoice(change: (s: string) => void, language = "English") {
         const l = data.reduce((x, y) => x + y, 0) / data.length / 65;
         meter(Math.min(1, l));
         if (l > 0.09) silent = Date.now();
-        if (!test && Date.now() - silent > 9000) stop();
+        if (!test && Date.now() - silent > 9000) {
+          stop();
+          warn(speechErrors["no-speech"]);
+        }
       }, 80);
       cleanup.current = () => {
         clearInterval(timer);
@@ -176,15 +277,18 @@ export function useVoice(change: (s: string) => void, language = "English") {
       };
       set("Listening");
       if (test) return;
-      const R =
-        (window as any).SpeechRecognition ||
-        (window as any).webkitSpeechRecognition;
+      const R = recognition();
       if (!R) {
         stop();
         return warn("This browser needs typed answers.");
       }
+      if (brave && pack !== "available") {
+        stop();
+        return warn(guidance);
+      }
       const r = (rec.current = new R());
-      r.lang = language === "Bangla" ? "bn-BD" : "en-US";
+      r.lang = lang;
+      if (pack === "available") r.processLocally = true;
       r.interimResults = true;
       r.continuous = true;
       r.onresult = (e: any) => {
@@ -199,9 +303,15 @@ export function useVoice(change: (s: string) => void, language = "English") {
               .slice(0, 1800),
           );
       };
-      r.onerror = () => {
-        if (v === version.current)
-          warn("Speech unavailable. Type your answer instead.");
+      r.onerror = (event: { error: string }) => {
+        if (v !== version.current) return;
+        stop();
+        warn(
+          speechErrors[event.error] ||
+            "Speech recognition failed (" +
+              event.error +
+              "). Try typing your answer.",
+        );
       };
       r.onend = () => {
         if (v === version.current) stop();
@@ -212,5 +322,16 @@ export function useVoice(change: (s: string) => void, language = "English") {
       warn("Check microphone permissions or use text.");
     }
   }
-  return { level, state, error, stop, speak, listen };
+  return {
+    level,
+    state,
+    error,
+    stop,
+    speak,
+    listen,
+    guidance,
+    canInstall,
+    install,
+    pack,
+  };
 }

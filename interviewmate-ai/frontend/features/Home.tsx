@@ -216,10 +216,15 @@ export default function Home({ path }: { path: string }) {
                     aria-label="Demo transcript"
                     value={answer}
                     onChange={(e) => write(e.target.value)}
-                    placeholder={v.error || "Tap the mic or type your answer…"}
+                    placeholder="Tap the mic or type your answer…"
                   />
-                  <small className="privacy">
-                    Voice input may use your browser’s speech service.
+                  {v.canInstall && (
+                    <button onClick={v.install}>
+                      Install on-device speech
+                    </button>
+                  )}
+                  <small className="privacy" role="status">
+                    {v.error || v.guidance}
                   </small>
                 </div>
                 <div className="score row">
