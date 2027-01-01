@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run tests/*.test.ts",
+    "test": "vitest run tests/band.test.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

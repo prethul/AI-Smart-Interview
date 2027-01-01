@@ -100,7 +100,7 @@ def test_billing_reports():
         assert len(set(ids)) == 1
         i = ids[0]
         starts = parallel(lambda _: sessions.start(i, u), range(4))
-        assert len(set(x["expires_at"] for x in starts)) == 1
+        assert len({x["expires_at"] for x in starts}) == 1
         r = starts[0]
         for _ in range(5):
             r = sessions.answer(
@@ -170,7 +170,7 @@ def test_quota(monkeypatch):
     )
     sessions.complete(i, u)
     with monkeypatch.context() as m:
-        m.setattr(worker, "quota", lambda *a: dict(errors=0, remaining=0))
+        m.setattr(worker, "quota", lambda *a: {"errors": 0, "remaining": 0})
         assert not worker.work()
     with db() as d:
         assert (

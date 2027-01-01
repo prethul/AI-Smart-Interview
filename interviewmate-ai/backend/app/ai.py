@@ -123,7 +123,7 @@ def validate(out, data):
         if (
             not isinstance(out, Batch)
             or len(out.questions) != data["question_count"]
-            or len(set(x.question for x in out.questions)) != len(out.questions)
+            or len({x.question for x in out.questions}) != len(out.questions)
         ):
             raise ValueError()
         for i, q in enumerate(out.questions):
