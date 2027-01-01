@@ -91,13 +91,13 @@ export function Orb({
           <i
             key={i}
             style={{
-              height:
+              height: Number((
                 4 +
                 Math.pow(Math.sin(i * 0.39), 2) *
                   Math.sin((Math.PI * i) / 56) *
-                  (27 + level * 40) +
-                "px",
-              animationDelay: -i * 0.135 + "s",
+                  (27 + level * 40)
+              ).toFixed(2)),
+              animationDelay: `${-135 * i}ms`,
             }}
           />
         ))}
