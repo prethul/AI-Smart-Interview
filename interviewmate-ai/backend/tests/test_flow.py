@@ -332,3 +332,67 @@ def test_timer_forced_submit():
     assert sessions.status(i, u)["status"] == "pending"
     worker.work()
     assert reports.report(i, u)["questions"][0]["answer_text"] == "draft"
+
+
+def test_openai_queue(monkeypatch):
+    import json
+
+    import httpx
+
+    from app import core
+
+    for module in (core, worker, sessions):
+        monkeypatch.setattr(module, "DEMO", False)
+    for module in (core, worker, sessions, ai):
+        monkeypatch.setattr(module, "PROVIDER", "openai")
+    for name, value in {
+        "API_KEY": "fixture-token",
+        "RPM_LIMIT": "10",
+        "RPD_LIMIT": "100",
+        "TPM_LIMIT": "100000",
+    }.items():
+        monkeypatch.setenv("OPENAI_" + name, value)
+    calls = []
+
+    def fake(url, **kwargs):
+        assert url == "https://api.openai.com/v1/responses"
+        assert kwargs["headers"]["Authorization"] == "Bearer fixture-token"
+        body = kwargs["json"]
+        assert body["store"] is False and body["text"]["format"]["strict"]
+        calls.append(body["text"]["format"]["name"])
+        output, _, _ = fixtures.generate(json.loads(body["input"]), None)
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": output.model_dump_json()}
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 120, "output_tokens": 80},
+            },
+        )
+
+    monkeypatch.setattr(ai.httpx, "post", fake)
+    u = user(25)
+    with pytest.raises(HTTPException):
+        begin(u)
+    i = sessions.create(setup_data(context="Skills Python", provider="openai"), u)["id"]
+    with monkeypatch.context() as m:
+        m.setattr(core, "PROVIDER", "gemini")
+        with db() as d:
+            d.lock()
+            assert not d.provider_matches()
+    assert worker.work()
+    sessions.start(i, u)
+    sessions.complete(i, u)
+    assert worker.work()
+    assert calls == ["Batch", "Evaluation"]
+    assert reports.report(i, u)["model_version"].startswith("openai:")
+    with db() as d:
+        assert sessions.quota(d, d.settings())["today"] == 2

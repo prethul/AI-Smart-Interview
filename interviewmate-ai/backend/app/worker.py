@@ -4,7 +4,7 @@ import time
 from datetime import timedelta
 
 from . import ai
-from .core import DEMO, db, env, now
+from .core import DEMO, PROVIDER, db, now
 from .sessions import erase, fail, promote, quota, ready, tick
 
 
@@ -19,21 +19,14 @@ def claim():
             fail(d, expired)
         d.run(
             "update ai_jobs set status='queued' where status='blocked' and attempt_count<%s and scheduled_at<=now()",
-            c.gemini_attempts,
+            c.active("attempts"),
         )
         for item in d.all(
             "select id from interviews where not deleted and completed_at<now()-make_interval(days=>%s) and status in ('completed','failed','cancelled') limit 20",
             c.retention_days,
         ):
             erase(d, item["id"])
-        if not DEMO and not all(
-            (
-                c.gemini_rpm_limit,
-                c.gemini_tpm_limit,
-                c.gemini_rpd_limit,
-                env("GEMINI_API_KEY"),
-            )
-        ):
+        if not c.configured() or not d.provider_matches():
             return
         promote(d, c)
         j = d.one(
@@ -42,7 +35,7 @@ def claim():
         if not j:
             return
         r = d.one("select * from interviews where id=%s for update", j["interview_id"])
-        if j["attempt_count"] >= c.gemini_attempts:
+        if j["attempt_count"] >= c.active("attempts"):
             fail(d, r)
             return
         data = ai.prompt(d, r, j["operation_type"] == "generate")
@@ -51,19 +44,23 @@ def claim():
             len(json.dumps(data, ensure_ascii=False).encode()) + len(ai.SYSTEM) + 2200
         )
         q = quota(d, c)
-        margin = 1 - c.gemini_quota_safety_margin
+        margin = 1 - c.active("quota_safety_margin")
         if (
             q["errors"] >= 3
             or q["remaining"] <= 0
-            or q["rpm"] >= max(1, int(c.gemini_rpm_limit * margin))
-            or q["tpm"] + estimate > c.gemini_tpm_limit * margin
+            or q["rpm"] >= max(1, int(c.active("rpm_limit") * margin))
+            or q["tpm"] + estimate > c.active("tpm_limit") * margin
         ):
             d.run(
                 "update ai_jobs set scheduled_at=now()+interval '10 seconds',status='queued' where id=%s",
                 j["id"],
             )
             return
-        model = "local-fixture" if DEMO else c.gemini_model
+        model = (
+            "local-fixture"
+            if DEMO
+            else ("openai:" if PROVIDER == "openai" else "") + c.active("model")
+        )
         log = d.insert(
             "api_usage_logs",
             interview_id=r["id"],
@@ -128,9 +125,10 @@ def work(provider=None):
         ai.validate(result, data)
         out = result
     except Exception as exc:
-        if getattr(exc, "code", None) in (429, 500, 502, 503, 504) or isinstance(
-            exc, TimeoutError
-        ):
+        if (
+            getattr(getattr(exc, "response", None), "status_code", None)
+            or getattr(exc, "code", None)
+        ) in (429, 500, 502, 503, 504) or isinstance(exc, TimeoutError):
             headers = getattr(getattr(exc, "response", None), "headers", {})
             value = headers.get("Retry-After", "")
             retry = max(
@@ -156,7 +154,7 @@ def work(provider=None):
         if out:
             store(d, r, out, log["model"])
             d.run("update ai_jobs set status='done' where id=%s", j["id"])
-        elif retry and j["attempt_count"] + 1 < c.gemini_attempts:
+        elif retry and j["attempt_count"] + 1 < c.active("attempts"):
             d.run(
                 "update ai_jobs set status='queued',scheduled_at=%s where id=%s",
                 now() + timedelta(seconds=retry),

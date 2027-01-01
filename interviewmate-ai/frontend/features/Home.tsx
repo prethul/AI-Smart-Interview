@@ -47,7 +47,7 @@ const info: Record<string, string> = {
   contact:
     "For help, contact the administrator who gave you access to this deployment.",
   privacy:
-    "We store account details, uploaded resumes, interview text and evaluations until deletion or configured retention. Browser speech may use external services. Gemini processes professional context and answers and free tier submissions may be used to improve products. Keep sensitive information out of practice sessions. Revoke shared links in your report.",
+    "We store account details, uploaded resumes, interview text and evaluations until deletion or configured retention. Browser speech may use external services. The provider shown before you start (OpenAI or Google Gemini) processes professional context and answers. Gemini free-tier submissions may be used to improve products. Keep sensitive information out of practice sessions. Revoke shared links in your report.",
   terms:
     "Use your own materials and share reports only with permission. Scores are practice feedback only. Starting a session spends the displayed credits. Ending early does not restore them.",
 };

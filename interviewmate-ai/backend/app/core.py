@@ -28,7 +28,33 @@ def check(value, message="Access denied", code=403):
         raise HTTPException(code, message)
 
 
+PROVIDER = env("AI_PROVIDER", "gemini").lower().strip()
+if PROVIDER not in ("gemini", "openai"):
+    raise ValueError("AI_PROVIDER must be gemini or openai")
+
+
 class Settings(BaseModel):
+    openai_model: str = Field("gpt-4.1-mini", pattern=r"^[\w.\-]+$")
+    openai_rpm_limit: int = Field(0, ge=0)
+    openai_tpm_limit: int = Field(0, ge=0)
+    openai_rpd_limit: int = Field(0, ge=0)
+    openai_max_output_tokens: int = Field(6000, ge=512, le=32000)
+    openai_quota_safety_margin: float = Field(0.1, ge=0, lt=1)
+    openai_attempts: int = Field(1, ge=1, le=3)
+
+    def active(self, field):
+        return getattr(self, ("gemini" if DEMO else PROVIDER) + "_" + field)
+
+    def configured(self):
+        return DEMO or all(
+            [
+                env(PROVIDER.upper() + "_API_KEY"),
+                self.active("rpm_limit"),
+                self.active("tpm_limit"),
+                self.active("rpd_limit"),
+            ]
+        )
+
     welcome_credits: int = Field(200, ge=0, le=100000)
     interview_cost: int = Field(50, ge=1, le=10000)
     daily_interview_limit: int = Field(1, ge=1, le=100)
@@ -86,6 +112,26 @@ class DB:
 
     def lock(self):
         self.run("select pg_advisory_xact_lock(713920)")
+
+    def provider_matches(self):
+        # Called under the admission lock. Never transfer pending work across providers.
+        if DEMO:
+            return True
+        current = (
+            self.val("select value from system_settings where key='queue_provider'")
+            or "gemini"
+        )
+        if current == PROVIDER:
+            return True
+        if self.val(
+            "select 1 from interviews where status in ('waiting','preparing','ready','active','pending') limit 1"
+        ):
+            return False
+        self.run(
+            "insert into system_settings(key,value) values ('queue_provider',to_jsonb(%s::text)) on conflict(key) do update set value=excluded.value",
+            PROVIDER,
+        )
+        return True
 
     def settings(self):
         defaults = {k: env(k.upper()) for k in Settings.model_fields if env(k.upper())}

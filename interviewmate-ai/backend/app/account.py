@@ -9,7 +9,7 @@ import pymupdf
 from fastapi import APIRouter, Depends, Form, Header, UploadFile
 from pydantic import BaseModel, ConfigDict
 
-from .core import DEMO, KEY, URL, check, db, env, profile
+from .core import DEMO, KEY, PROVIDER, URL, check, db, env, profile
 
 router = APIRouter()
 
@@ -77,6 +77,7 @@ def me(u=Depends(account)):
                 )
             }
             | {
+                "ai_provider": "demo" if DEMO else PROVIDER,
                 "wallet": wallet(d, u),
                 "notifications": d.all(
                     "select * from notifications where user_id=%s order by created_at desc limit 10",

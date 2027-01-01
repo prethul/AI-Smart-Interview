@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { auth, demo , navigate } from "../lib/api";
+import { auth, demo, navigate } from "../lib/api";
 import { Brand, Theme } from "../components/voice";
 export default function Auth({ page }: { page: string }) {
   const { register, handleSubmit, formState } = useForm<{

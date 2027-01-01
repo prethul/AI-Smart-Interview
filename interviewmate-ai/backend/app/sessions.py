@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .account import account, clean, wallet
-from .core import DEMO, PACIFIC, TZ, check, credit, db, env, now
+from .core import DEMO, PACIFIC, PROVIDER, TZ, check, credit, db, now
 
 router = APIRouter()
 
@@ -25,17 +25,20 @@ class Setup(BaseModel):
     resume_id: UUID | None = None
     context: str = Field("", min_length=0, max_length=6000)
     consent: bool
+    provider: str = "gemini"
 
 
 def quota(d, c):
     day = now().astimezone(PACIFIC).replace(hour=0, minute=0, second=0, microsecond=0)
     stats = d.one(
-        """select count(*) filter(where created_at>=%s) today,count(*) filter(where created_at>now()-interval '60 seconds') rpm,coalesce(sum(input_tokens) filter(where created_at>now()-interval '60 seconds'),0) tpm,count(*) filter(where status='error' and created_at>now()-interval '60 seconds') errors from api_usage_logs where created_at>=least(%s,now()-interval '60 seconds')""",
+        """select count(*) filter(where created_at>=%s) today,count(*) filter(where created_at>now()-interval '60 seconds') rpm,coalesce(sum(input_tokens) filter(where created_at>now()-interval '60 seconds'),0) tpm,count(*) filter(where status='error' and created_at>now()-interval '60 seconds') errors from api_usage_logs where created_at>=least(%s,now()-interval '60 seconds') and (left(model,7)='openai:')=%s""",
         day,
         day,
+        not DEMO and PROVIDER == "openai",
     )
     stats["remaining"] = (
-        int(c.gemini_rpd_limit * (1 - c.gemini_quota_safety_margin)) - stats["today"]
+        int(c.active("rpd_limit") * (1 - c.active("quota_safety_margin")))
+        - stats["today"]
     )
     return stats
 
@@ -131,7 +134,9 @@ def promote(d, c):
         reserved = d.val(
             "select coalesce(sum(case when status='preparing' then 2 else 1 end),0) from interviews where status in ('ready','active','preparing','pending')"
         )
-        if quota(d, c)["remaining"] < (reserved + (1 if qs else 2)) * c.gemini_attempts:
+        if quota(d, c)["remaining"] < (reserved + (1 if qs else 2)) * c.active(
+            "attempts"
+        ):
             break
         d.run("delete from interview_queue where interview_id=%s", i)
         if daily(d, u) >= c.daily_interview_limit or not d.one(
@@ -280,18 +285,16 @@ def create(s: Setup, u=Depends(account)):
         )
         if old:
             return view(d, old, u)
+        check(c.configured(), f"{PROVIDER} key or quota configuration missing", 503)
         check(
-            DEMO
-            or all(
-                [
-                    env("GEMINI_API_KEY"),
-                    c.gemini_rpm_limit,
-                    c.gemini_tpm_limit,
-                    c.gemini_rpd_limit,
-                ]
-            ),
-            "Gemini key or quota configuration missing",
-            503,
+            DEMO or s.provider == PROVIDER,
+            "AI provider changed. Review consent again.",
+            409,
+        )
+        check(
+            d.provider_matches(),
+            "Finish pending sessions before changing provider",
+            409,
         )
         check(not c.maintenance, "Maintenance in progress", 503)
         check(
@@ -325,7 +328,7 @@ def create(s: Setup, u=Depends(account)):
             )
         r = d.insert(
             "interviews",
-            **s.model_dump(exclude={"consent", "context"}),
+            **s.model_dump(exclude={"consent", "context", "provider"}),
             context=clean(s.context),
             user_id=uid,
             duration=c.interview_duration_seconds,

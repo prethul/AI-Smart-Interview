@@ -16,7 +16,7 @@ import {
   roles,
   title,
 } from "../lib/client";
-import { headers, base , navigate } from "../lib/api";
+import { headers, base, navigate } from "../lib/api";
 import { Picker, Loading } from "../components/ui";
 export function Resumes({ choose }: { choose?: (r: Row) => void }) {
   const list = useData("/resumes"),
@@ -177,6 +177,7 @@ export function Setup({ u }: { u: Row }) {
         .slice(0, 6000),
       resume_id: needsResume ? resume?.id : null,
       consent,
+      provider: u.ai_provider,
     });
     navigate("/dashboard/interview/device-check");
   }
@@ -286,9 +287,19 @@ export function Setup({ u }: { u: Row }) {
               checked={consent}
               onChange={(e) => agree(e.target.checked)}
             />
-            I consent to sending my professional context and answer transcripts
-            to Google Gemini for questions and scoring. Free-tier data may be
-            used to improve products. I have removed private details.
+            {u.ai_provider === "demo" ? (
+              "I understand this demo uses sample feedback. I have removed private details."
+            ) : (
+              <>
+                I consent to sending my professional context and answer
+                transcripts to{" "}
+                {u.ai_provider === "openai" ? "OpenAI" : "Google Gemini"} for
+                questions and scoring.{" "}
+                {u.ai_provider === "gemini" &&
+                  "Free-tier data may be used to improve products."}{" "}
+                I have removed private details.
+              </>
+            )}
           </label>
         </article>
       )}

@@ -285,14 +285,12 @@ export function Dashboard({ u, page }: { u: Row; page: string }) {
               <h3>Score and communication trend</h3>
               <ResponsiveContainer width="100%" height={265}>
                 <LineChart
-                  data={[...rows]
-                    .reverse()
-                    .map((x) => ({
-                      day: date(x.started_at),
-                      Score: x.overall_score,
-                      Clarity: x.communication_score,
-                      Technical: x.technical_score,
-                    }))}
+                  data={[...rows].reverse().map((x) => ({
+                    day: date(x.started_at),
+                    Score: x.overall_score,
+                    Clarity: x.communication_score,
+                    Technical: x.technical_score,
+                  }))}
                 >
                   <XAxis dataKey="day" fontSize={10} />
                   <YAxis domain={[0, 100]} width={32} />

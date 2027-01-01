@@ -46,8 +46,12 @@ export async function api(path: string, method = "GET", data?: unknown) {
   return r.json();
 }
 // Full reload clears per-user React Query state and reruns server authorization.
-export function navigate(path:string){location.assign(path)}
+export function navigate(path: string) {
+  location.assign(path);
+}
 export async function logout() {
   if (!demo) await auth().auth.signOut();
-  sessionStorage.removeItem("setup");sessionStorage.removeItem("current");navigate("/");
+  sessionStorage.removeItem("setup");
+  sessionStorage.removeItem("current");
+  navigate("/");
 }

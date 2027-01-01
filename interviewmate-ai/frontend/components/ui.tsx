@@ -1,3 +1,4 @@
+import { Skeleton } from "./ui/skeleton";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
@@ -89,8 +90,11 @@ export function Loading({ error }: { error?: Error | null }) {
       {error.message} <button onClick={() => location.reload()}>Retry</button>
     </article>
   ) : (
-    <div className="box animate-pulse" role="status">
-      Loading…
+    <div className="box stack" role="status">
+      <span className="sr-only">Loading…</span>
+      <Skeleton className="h-6 w-2/5" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-3/4" />
     </div>
   );
 }

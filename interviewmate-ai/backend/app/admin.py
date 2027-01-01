@@ -161,7 +161,7 @@ def retry(id: UUID, a=Depends(admin)):
             d.one(
                 "update ai_jobs set status='queued',scheduled_at=case when attempt_count=0 then now() else scheduled_at end where id=%s and status in ('queued','blocked') and attempt_count<%s returning id",
                 id,
-                d.settings().gemini_attempts,
+                d.settings().active("attempts"),
             ),
             "Retry budget unavailable",
             409,
