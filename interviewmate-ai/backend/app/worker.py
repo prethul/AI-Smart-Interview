@@ -1,0 +1,68 @@
+import time,random,json
+from datetime import timedelta
+from .core import db,now,DEMO
+from . import ai
+from .sessions import promote,quota,tick,ready,fail,erase
+
+def claim():
+ with db() as d:
+  d.lock();c=d.settings();tick(d)
+  for item in d.all("select id from interviews where not deleted and completed_at<now()-make_interval(days=>%s) and status in ('completed','failed','cancelled') limit 20",c.retention_days):erase(d,item["id"])
+  promote(d,c)
+  j=d.one("""select * from ai_jobs where (status='queued' and scheduled_at<=now()) or (status='running' and lease_expires_at<now()) order by priority,created_at limit 1 for update skip locked""")
+  if not j:return
+  r=d.one("select * from interviews where id=%s for update",j["interview_id"])
+  if j["attempt_count"]>=c.gemini_attempts:
+   fail(d,r);return
+  data=ai.prompt(d,r,j["operation_type"]=="generate")
+  # UTF-8 bytes give a conservative estimate including non-Latin transcripts.
+  estimate=len(json.dumps(data,ensure_ascii=False).encode())+len(ai.SYSTEM)+2200
+  q=quota(d,c);margin=1-c.gemini_quota_safety_margin
+  if q["errors"]>=3 or q["remaining"]<=0 or q["rpm"]>=max(1,int(c.gemini_rpm_limit*margin)) or q["tpm"]+estimate>c.gemini_tpm_limit*margin:
+   d.run("update ai_jobs set scheduled_at=now()+interval '10 seconds',status='queued' where id=%s",j["id"]);return
+  model="local-fixture" if DEMO else c.gemini_model
+  log=d.insert("api_usage_logs",interview_id=r["id"],operation_type=j["operation_type"],model=model,input_tokens=estimate,status="sent")
+  d.run("update ai_jobs set status='running',attempt_count=attempt_count+1,lease_expires_at=now()+interval '90 seconds' where id=%s",j["id"])
+  return j,r,c,data,log
+def store(d,r,out,model):
+ i=r["id"]
+ if isinstance(out,ai.Batch):ready(d,r,[q.model_dump() for q in out.questions]);return
+ e=d.insert("interview_evaluations",interview_id=i,overall_score=out.overall(),model_version=model,**out.model_dump(exclude={"question_analysis"}))
+ rows=d.all("select id from interview_questions where interview_id=%s order by question_number",i)
+ for q,a in zip(rows,out.question_analysis):d.insert("question_evaluations",evaluation_id=e["id"],question_id=q["id"],**a.model_dump())
+ d.insert("reports",user_id=r["user_id"],interview_id=i,evaluation_id=e["id"])
+ d.insert("notifications",user_id=r["user_id"],message="Your practice report is ready.")
+ d.run("update interviews set status='completed' where id=%s",i)
+def work(provider=None):
+ task=claim()
+ if not task:return False
+ j,r,c,data,log=task
+ if DEMO and provider is None:
+  from .fixtures import generate
+  provider=generate
+ t=time.monotonic();out=None;inp=log["input_tokens"];tokens=0;retry=0
+ try:
+  result,inp,tokens=(provider or ai.generate)(data,c)
+  ai.validate(result,data);out=result
+ except Exception as exc:
+  if getattr(exc,"code",None) in (429,500,502,503,504) or isinstance(exc,TimeoutError):
+   headers=getattr(getattr(exc,"response",None),"headers",{})
+   value=headers.get("Retry-After","")
+   retry=max(int(value) if value.isdigit() else 0,2**(j["attempt_count"]+1)+random.random())
+ with db() as d:
+  d.lock()
+  d.run("update api_usage_logs set input_tokens=%s,output_tokens=%s,latency_ms=%s,status=%s where id=%s",inp,tokens,int(1000*(time.monotonic()-t)),"ok" if out else "error",log["id"])
+  if not d.val("select 1 from ai_jobs where id=%s and status='running' and attempt_count=%s",j["id"],j["attempt_count"]+1):return True
+  if out:
+   store(d,r,out,log["model"])
+   d.run("update ai_jobs set status='done' where id=%s",j["id"])
+  elif retry and j["attempt_count"]+1<c.gemini_attempts:
+   d.run("update ai_jobs set status='queued',scheduled_at=%s where id=%s",now()+timedelta(seconds=retry),j["id"])
+  else:fail(d,r)
+ return True
+if __name__=="__main__":
+ while True:
+  try:
+   if not work():time.sleep(1)
+  except Exception as e:
+   print("Worker unavailable",type(e).__name__,flush=True);time.sleep(5)
