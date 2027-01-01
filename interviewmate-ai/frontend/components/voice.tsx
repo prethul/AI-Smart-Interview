@@ -1,33 +1,39 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Moon, Sun } from "lucide-react";
+import { AudioLines } from "lucide-react";
+import { api, auth, demo } from "../lib/api";
 export function Brand() {
   return (
     <a className="brand" href="/">
       <i>
         <AudioLines size={26} />
       </i>
-      InterviewMate <b>AI</b>
+      AI Smart <b>Interviewer</b>
     </a>
   );
 }
-export function Theme() {
-  const [dark, set] = useState(false);
-  useEffect(() => set(document.documentElement.dataset.theme === "dark"), []);
-  return (
-    <button
-      className="icon"
-      aria-label="Switch theme"
-      onClick={() => {
-        document.documentElement.dataset.theme = localStorage.theme = dark
-          ? "light"
-          : "dark";
-        set(!dark);
-      }}
-    >
-      {dark ? <Sun /> : <Moon />}
-    </button>
-  );
+export function Theme({ preference }: { preference?: string } = {}) {
+  const [theme, setTheme] = useState("sage");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const value = preference || document.documentElement.dataset.theme || "sage";
+    document.documentElement.dataset.theme = value;
+    setTheme(value);
+    try { localStorage.theme = value; } catch {}
+  }, [preference]);
+  async function choose(value: string) {
+    document.documentElement.dataset.theme = value;
+    setTheme(value);
+    try { localStorage.theme = value; } catch {}
+    setMessage("");
+    try {
+      if (!demo && process.env.NEXT_PUBLIC_SUPABASE_URL && (await auth().auth.getSession()).data.session)
+        await api("/me", "PATCH", { theme: value });
+    } catch { setMessage("Theme saved on this device. Account sync unavailable."); }
+  }
+  return <span className="theme-picker"><select aria-label="Studio theme" value={theme} onChange={e => void choose(e.target.value)}>
+    <option value="sage">Sage Garden</option><option value="coffee">Coffee Desk</option><option value="midnight">Midnight Focus</option>
+  </select>{message && <small role="status">{message}</small>}</span>;
 }
 export function Orb({
   state = "",

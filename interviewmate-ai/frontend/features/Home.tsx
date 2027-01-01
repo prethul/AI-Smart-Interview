@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Play,
   Gift,
-  Sparkles,
   Mic,
   Volume2,
   Menu,
@@ -20,6 +19,10 @@ import {
   ChevronRight,
   Square,
 } from "lucide-react";
+import Image from "next/image";
+import { api, auth, demo } from "../lib/api";
+import { Row, interview } from "../lib/client";
+import { PracticeWeek } from "../components/PracticeWeek";
 import { Orb, Brand, Theme, useVoice } from "../components/voice";
 import Lenis from "lenis";
 import gsap from "gsap";
@@ -49,7 +52,7 @@ const info: Record<string, string> = {
   privacy:
     "We store account details, uploaded resumes, interview text and evaluations until deletion or configured retention. Browser speech may use external services. The provider shown before you start (OpenAI or Google Gemini) processes professional context and answers. Gemini free-tier submissions may be used to improve products. Keep sensitive information out of practice sessions. Revoke shared links in your report.",
   terms:
-    "Use your own materials and share reports only with permission. Scores are practice feedback only. Starting a session spends the displayed credits. Ending early does not restore them.",
+    "Use your own materials and share reports only with permission. Scores are practice feedback only. Credits are reserved before practice and charged when your report is ready.",
 };
 export default function Home({ path }: { path: string }) {
   const [n, set] = useState(0),
@@ -82,6 +85,20 @@ export default function Home({ path }: { path: string }) {
       ctx.revert();
     };
   }, [path]);
+  const [profile, setProfile] = useState<Row>();
+  const [history, setHistory] = useState<Row[]>([]);
+  useEffect(() => {
+    let mounted = true;
+    async function load() {
+      if (demo || !process.env.NEXT_PUBLIC_SUPABASE_URL || !(await auth().auth.getSession()).data.session) return;
+      const me = await api("/me");
+      if (mounted) setProfile(me);
+      const rows = await api("/interviews/history");
+      if (mounted) setHistory(rows.filter((row: Row) => row.status === "completed"));
+    }
+    load().catch(() => {});
+    return () => { mounted = false; };
+  }, []);
   function play() {
     document.getElementById("preview")?.scrollIntoView({ block: "center" });
     v.speak(questions[n]);
@@ -95,22 +112,12 @@ export default function Home({ path }: { path: string }) {
             className={"links row " + (open ? "open" : "")}
             onClick={() => toggle(false)}
           >
-            {["Home", "Features", "How It Works", "Pricing", "FAQ"].map((x) => (
-              <a key={x} href={"/#" + x.toLowerCase().replaceAll(" ", "-")}>
-                {x}
-              </a>
-            ))}
-            <a href="/login" className="mobile">
-              Sign In
-            </a>
+            <a href="/#home">Home</a><a href="/#how-it-works">How it works</a>
+            <a href="/#features">Practice</a><a href="/dashboard">Dashboard</a>
           </div>
-          <Theme />
-          <a className="signin" href="/login">
-            Sign In
-          </a>
-          <a className="btn" href="/register">
-            Get Started Free <ArrowRight />
-          </a>
+          <Theme preference={profile?.theme} />
+          {profile && <small>{profile.wallet.available} credits</small>}
+          <a className="btn" href={profile ? "/dashboard/profile" : "/login"}>{profile ? "Profile" : "Login"}</a>
           <button
             aria-label="Menu"
             className="mobile icon"
@@ -128,65 +135,41 @@ export default function Home({ path }: { path: string }) {
         </section>
       ) : (
         <>
-          <div
-            className="sky"
-            id="home"
-            onPointerMove={(e) =>
-              e.currentTarget.style.setProperty("--x", e.clientX + "px")
-            }
-          >
+          <div className="studio-hero" id="home">
             <div className="hero wrap">
               <div className="copy">
-                <span className="pill">
-                  <Sparkles size={15} /> AI-Powered Interview Preparation
-                </span>
-                <h1>
-                  Your Next
-                  <br />
-                  Interview
-                  <br />
-                  <em>Starts Here.</em>
-                </h1>
-                <p>
-                  Upload your resume, practice realistic voice interviews, and
-                  get personalized AI feedback before your next big opportunity.
-                </p>
+                <span className="greeting">{profile?.full_name?.trim() ? "Hey " + profile.full_name.trim().split(/\s+/)[0] + ", welcome back!" : "Hey there, welcome in!"}</span>
+                <h1>Your next interview doesn't have to <em>feel scary.</em></h1>
+                <p>Practice with your AI interview coach, make mistakes, and build confidence at your own pace.</p>
                 <div className="row actions">
-                  <a
-                    href="/register"
-                    className="btn primary"
-                    onPointerMove={(e) => {
-                      if (e.pointerType === "mouse")
-                        e.currentTarget.style.transform =
-                          "translateX(" + e.nativeEvent.offsetX * 0.016 + "px)";
-                    }}
-                    onPointerLeave={(e) =>
-                      (e.currentTarget.style.transform = "")
-                    }
-                  >
-                    Start Free Interview <ArrowRight />
-                  </a>
-                  <button onClick={play}>
-                    <Play size={16} />
-                    Try Interactive Demo
-                  </button>
+                  <a href={interview("setup")} className="btn primary"><Mic /> Talk to Piku</a>
+                  <button onClick={play}><Play size={16} /> Try Sample Interview</button>
                 </div>
-                <small className="row">
-                  <Gift size={17} /> 200 Free Credits <b>•</b> 4 Mock Interviews
-                </small>
+                <small className="row"><Gift size={16} /> 200 welcome credits ? 4 practice interviews</small>
               </div>
-              <div className="stage">
+              <figure className="studio-scene">
+                <Image src="/studio/practice.webp" alt="A Bangladeshi professional practicing at a laptop in a sunlit workspace" width={1050} height={700} priority />
+                <button className="piku-intro" onClick={() => v.state === "Speaking" ? v.stop() : v.speak("Hi, I?m Piku, your AI interview coach. Take your time. We can start with a little about you.")}>
+                  <Image src="/studio/piku.webp" alt="" width={54} height={54} />
+                  <span><strong>Meet Piku</strong><small>{v.state === "Speaking" ? "Stop playback" : "Hear my introduction"}</small></span><Volume2 />
+                </button>
+              </figure>
+            </div>
+          </div>
+          <section className="wrap duo studio-sample" id="practice">
+            <div><span className="greeting">Meet your coach</span><h2>A practice room with Piku</h2><p>Try a sample question, replay it, or practice your answer aloud. This free demo uses browser speech and sample prompts.</p>
+            <a className="btn" href={interview("setup")}>Choose an interview <ArrowRight /></a></div>
                 <div className="preview" id="preview">
                   <div className="row between">
                     <strong className="row">
-                      <span className="dot" /> Live Interview
+                      <span className="dot" /> Sample interview
                     </strong>
                     <small>Question {n + 1} of 5</small>
                   </div>
                   <progress value={n + 1} max={5} />
                   <Orb state={v.state} level={v.level} />
                   <small className="accent">
-                    AI Interviewer {v.state !== "Idle" && " · " + v.state}
+                    Piku ? AI interviewer {v.state !== "Idle" && " · " + v.state}
                   </small>
                   <h3>{questions[n]}</h3>
                   <div className="row controls">
@@ -227,22 +210,7 @@ export default function Home({ path }: { path: string }) {
                     {v.error || v.guidance}
                   </small>
                 </div>
-                <div className="score row">
-                  <b>86</b>
-                  <div>
-                    <small>Sample score</small>
-                    <strong>Very Good</strong>
-                  </div>
-                </div>
-                <div className="skill">
-                  <small className="row">
-                    <Code2 size={16} /> Technical skills
-                  </small>
-                  <progress value={82} max={100} />
-                </div>
-              </div>
-            </div>
-          </div>
+          </section>
           <section id="how-it-works" className="wrap center">
             <div className="eyebrow">How it works</div>
             <h2>Four steps to interview day</h2>
@@ -337,12 +305,18 @@ export default function Home({ path }: { path: string }) {
             )}
           </section>
           <section className="wrap duo">
+            <div><span className="greeting">Your practice journey</span><h2>This week in the studio</h2>
+              {profile ? <PracticeWeek rows={history} /> : <p>Sign in to see your weekly activity and interview scores.</p>}
+              <a href="/dashboard/analytics">View performance history ?</a></div>
+            <article><h3>Today's challenge</h3><p>Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.</p><button onClick={play}>Practice your introduction <Mic /></button></article>
+          </section>
+          <section className="wrap duo">
             <article id="pricing">
               <div className="eyebrow">Pricing</div>
               <h2>Start for free</h2>
               <p>
-                200 welcome credits. Each interview costs 50 credits when the
-                first question is ready. One session a day by default.
+                200 welcome credits. Each interview costs 50 credits when your
+                report is ready. One session a day by default.
               </p>
               <a className="btn" href="/register">
                 <Check />

@@ -40,12 +40,12 @@ function Profile({ u, welcome }: { u: Row; welcome: boolean }) {
     <div className="narrow stack">
       {welcome && (
         <article className="welcome">
-          <h2>Welcome to InterviewMate AI!</h2>You have received{" "}
+          <h2>Welcome to AI Smart Interviewer!</h2>You have received{" "}
           {u.welcome_credits} free credits. Your first{" "}
           {Math.floor(u.welcome_credits / u.interview_cost)} AI interviews are
           ready.
           <p>
-            Each session costs {u.interview_cost} credits when it starts. Daily
+            Each session costs {u.interview_cost} credits when your report is ready. Daily
             limit of {u.daily_interview_limit}.
           </p>
         </article>
@@ -214,7 +214,7 @@ function Shell({ path, user: u }: { path: string; user: Row }) {
             {balance} credits
           </a>
           <div className="row">
-            <Theme />
+            <Theme preference={demo ? undefined : u.theme} />
             <details>
               <summary aria-label="Notifications">
                 <Bell size={20} />

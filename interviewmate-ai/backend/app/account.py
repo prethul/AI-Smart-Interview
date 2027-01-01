@@ -1,6 +1,7 @@
 import io
 import re
 import zipfile
+from typing import Literal
 from uuid import UUID, uuid4
 
 import docx
@@ -49,6 +50,7 @@ def admin(u=Depends(account)):
 
 class Profile(BaseModel):
     model_config = ConfigDict(str_max_length=500, extra="forbid")
+    theme: Literal["sage", "coffee", "midnight"] | None = None
     full_name: str = ""
     experience_level: str = "Student"
     preferred_language: str = "English"
@@ -77,6 +79,7 @@ def me(u=Depends(account)):
                 )
             }
             | {
+                "live_available": not DEMO and PROVIDER == "gemini" and bool(env("GEMINI_API_KEY")) and env("GEMINI_LIVE_ENABLED") == "true",
                 "ai_provider": "demo" if DEMO else PROVIDER,
                 "wallet": wallet(d, u),
                 "notifications": d.all(

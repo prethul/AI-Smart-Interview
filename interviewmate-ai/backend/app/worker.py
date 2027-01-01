@@ -4,8 +4,8 @@ import time
 from datetime import timedelta
 
 from . import ai
-from .core import DEMO, PROVIDER, db, now
-from .sessions import erase, fail, promote, quota, ready, tick
+from .core import DEMO, PROVIDER, credit, db, now
+from .sessions import erase, fail, promote, quota, ready, reservation, tick
 
 
 def claim():
@@ -99,6 +99,8 @@ def store(d, r, out, model):
             question_id=q["id"],
             **a.model_dump(),
         )
+    if reservation(d, i, "charged"):
+        credit(d, r["user_id"], i, "charge", -r["credit_cost"], r["job_role"])
     d.insert("reports", user_id=r["user_id"], interview_id=i, evaluation_id=e["id"])
     d.insert(
         "notifications", user_id=r["user_id"], message="Your practice report is ready."
@@ -160,7 +162,7 @@ def work(provider=None):
                 now() + timedelta(seconds=retry),
                 j["id"],
             )
-        elif retry and j["operation_type"] == "evaluate":
+        elif retry and j["operation_type"] == "evaluate" and d.val("select 1 from credit_transactions where interview_id=%s and transaction_type='charge'", r["id"]):
             # A spent request cannot be replayed without an explicit budget increase.
             d.run(
                 "update ai_jobs set status='blocked',scheduled_at=%s where id=%s",

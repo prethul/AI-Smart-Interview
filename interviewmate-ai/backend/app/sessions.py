@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .account import account, clean, wallet
-from .core import DEMO, PACIFIC, PROVIDER, TZ, check, credit, db, now
+from .core import env, DEMO, PACIFIC, PROVIDER, TZ, check, credit, db, now
 
 router = APIRouter()
 
@@ -26,6 +26,7 @@ class Setup(BaseModel):
     context: str = Field("", min_length=0, max_length=6000)
     consent: bool
     provider: str = "gemini"
+    live_voice: bool = False
 
 
 def quota(d, c):
@@ -130,7 +131,7 @@ def promote(d, c):
     ):
         i = r["id"]
         u = r["user_id"]
-        qs = bank(d, r)
+        qs = [] if r["live_voice"] else bank(d, r)
         reserved = d.val(
             "select coalesce(sum(case when status='preparing' then 2 else 1 end),0) from interviews where status in ('ready','active','preparing','pending')"
         )
@@ -156,7 +157,9 @@ def promote(d, c):
             amount=r["credit_cost"],
             expires_at=end,
         )
-        if qs:
+        if r["live_voice"]:
+            d.run("update interviews set status='ready' where id=%s", i)
+        elif qs:
             ready(d, r, qs)
         else:
             d.run("update interviews set status='preparing' where id=%s", i)
@@ -195,12 +198,15 @@ def fail(d, r, status="failed"):
     d.run(
         "update ai_jobs set status='failed' where interview_id=%s and status!='done'", i
     )
-    if status == "failed" and r["started_at"]:
+    if status == "failed" and d.val("select 1 from credit_transactions where interview_id=%s and transaction_type='charge'", i):
         credit(d, r["user_id"], i, "refund", r["credit_cost"], "Platform failure")
 
 
 def finish(d, r):
     i = r["id"]
+    if r["live_voice"] and not d.val("select 1 from interview_answers where interview_id=%s limit 1", i):
+        fail(d, r)
+        return
     release(d, i)
     if d.one(
         "update interviews set status='pending',completed_at=least(now(),expires_at) where id=%s and status='active' returning id",
@@ -221,9 +227,12 @@ def advance(d, r):
 
 def tick(d):
     for r in d.all(
-        """select i.* from interviews i left join interview_slots s on i.id=s.interview_id left join interview_queue q on i.id=q.interview_id where s.expires_at<=now() or q.expires_at<=now() or (i.status='active' and (i.expires_at<=now() or i.question_at+make_interval(secs=>i.answer_time)<=now())) for update of i"""
+        """select i.* from interviews i left join interview_slots s on i.id=s.interview_id left join interview_queue q on i.id=q.interview_id where s.expires_at<=now() or q.expires_at<=now() or (i.status='active' and (i.expires_at<=now() or (not i.live_voice and i.question_at+make_interval(secs=>i.answer_time)<=now()))) for update of i"""
     ):
         if r["status"] == "active":
+            if r["live_voice"] and r["expires_at"] > now():
+                fail(d, r)
+                continue
             if r["expires_at"] <= now() or d.val(
                 "select expires_at<=now() from interview_slots where interview_id=%s",
                 r["id"],
@@ -248,6 +257,9 @@ def owned(d, i, u):
 def view(d, i, u):
     r = owned(d, i, u)
     r.pop("context")
+    r.pop("interaction_id", None)
+    if r["live_voice"] and r["status"] == "active":
+        r["turns"] = d.all("select q.question_number, q.question_text, a.answer_text from interview_questions q join interview_answers a on a.question_id=q.id where q.interview_id=%s order by q.question_number", i)
     r["server_time"] = now()
     if r["status"] == "waiting":
         r["quota_wait"] = (
@@ -258,7 +270,7 @@ def view(d, i, u):
             "select count(*) from interview_queue where joined_at<=(select joined_at from interview_queue where interview_id=%s)",
             i,
         )
-    if r["status"] == "active":
+    if r["status"] == "active" and not r["live_voice"]:
         r["question"] = d.one(
             "select q.id,question_text,answer_text from interview_questions q left join interview_answers a on q.id=a.question_id where q.interview_id=%s and question_number=%s",
             i,
@@ -320,6 +332,8 @@ def create(s: Setup, u=Depends(account)):
             "Daily interview limit reached. Try tomorrow.",
             409,
         )
+        if s.live_voice:
+            check(not DEMO and PROVIDER == "gemini" and env("GEMINI_LIVE_ENABLED") == "true", "Live voice unavailable", 503)
         if s.resume_id:
             check(
                 d.val(
@@ -415,15 +429,11 @@ def start(id: UUID, u=Depends(account)):
                 409,
             )
             check(
-                d.val(
-                    "select count(*) from interview_questions where interview_id=%s", id
-                )
-                == r["question_count"]
-                and reservation(d, id, "charged"),
+                d.val("select 1 from credit_reservations where interview_id=%s and status='reserved'", id)
+                and (r["live_voice"] or d.val("select count(*) from interview_questions where interview_id=%s", id) == r["question_count"]),
                 "Reservation expired",
                 409,
             )
-            credit(d, u["id"], id, "charge", -r["credit_cost"], r["job_role"])
             d.run(
                 "update interviews set status='active',started_at=now(),question_at=now()+interval '12 seconds',expires_at=now()+make_interval(secs=>duration) where id=%s",
                 id,
@@ -448,7 +458,7 @@ def answer(id: UUID, a: Answer, u=Depends(account)):
         d.lock()
         tick(d)
         r = view(d, id, u)
-        if r["status"] != "active" or r["question"]["id"] != a.question_id:
+        if r["status"] != "active" or r["live_voice"] or r["question"]["id"] != a.question_id:
             return r
         elapsed = max(0, int((now() - r["question_at"]).total_seconds()))
         d.run(

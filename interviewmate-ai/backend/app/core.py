@@ -59,7 +59,7 @@ class Settings(BaseModel):
     interview_cost: int = Field(50, ge=1, le=10000)
     daily_interview_limit: int = Field(1, ge=1, le=100)
     max_concurrent_interviews: int = Field(5, ge=1, le=5)
-    interview_duration_seconds: int = Field(300, ge=30, le=300)
+    interview_duration_seconds: int = Field(180, ge=30, le=300)
     question_count: int = Field(5, ge=1, le=5)
     answer_time_seconds: int = Field(45, ge=5, le=45)
     gemini_model: str = Field("gemini-3.1-flash-lite", pattern=r"^gemini-[\w.\-]+$")
@@ -79,6 +79,8 @@ class Settings(BaseModel):
             "Scenario-Based",
             "Resume-Based",
             "English Speaking Practice",
+            "Internship", "Software Engineering", "Frontend Development",
+            "Backend Development", "AI and Machine Learning", "IT Support", "Networking",
             "Mixed",
         ],
         min_length=1,

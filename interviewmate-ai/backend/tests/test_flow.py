@@ -31,7 +31,8 @@ def setup():
         c.execute("create database " + name)
     try:
         with psycopg.connect(root + name, autocommit=True) as c:
-            c.execute(Path("../database/migrations/001.sql").read_text())
+            for migration in sorted(Path("../database/migrations").glob("*.sql")):
+                c.execute(migration.read_text(encoding="utf8"))
         import runpy
 
         runpy.run_path("../database/seed/bank.py", run_name="__main__")
@@ -248,10 +249,10 @@ def test_recovery_and_refund():
     with db() as d:
         assert (
             d.val(
-                "select count(*) from credit_transactions where transaction_type='refund' and interview_id=%s",
+                "select count(*) from credit_transactions where transaction_type in ('charge','refund') and interview_id=%s",
                 i,
             )
-            == 1
+            == 0
         )
         assert (
             d.val("select count(*) from api_usage_logs where interview_id=%s", i) == 1
@@ -269,12 +270,13 @@ def test_rate_limit_recovery(monkeypatch):
     i = begin(u)["id"]
     sessions.start(i, u)
     sessions.complete(i, u)
+    monkeypatch.setenv("GEMINI_ATTEMPTS", "2")
     worker.work(unavailable)
     assert sessions.status(i, u)["status"] == "pending"
+    assert account.credits(u)["reserved_credits"] == 50
     with db() as d:
-        assert d.val("select status from ai_jobs where interview_id=%s", i) == "blocked"
+        assert d.val("select status from ai_jobs where interview_id=%s", i) == "queued"
         d.run("update ai_jobs set scheduled_at=now() where interview_id=%s", i)
-    monkeypatch.setenv("GEMINI_ATTEMPTS", "2")
     assert worker.work()
     assert sessions.status(i, u)["status"] == "completed"
     assert account.credits(u)["balance"] == 150

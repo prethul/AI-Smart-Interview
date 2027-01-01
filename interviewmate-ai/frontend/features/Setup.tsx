@@ -217,6 +217,7 @@ export function Setup({ u }: { u: Row }) {
         .trim()
         .slice(0, 6000),
       resume_id: needsResume ? resume?.id : null,
+      live_voice: Boolean(u.live_available),
       consent,
       provider: u.ai_provider,
     });
@@ -332,6 +333,7 @@ export function Setup({ u }: { u: Row }) {
               "I understand this demo uses sample feedback. I have removed private details."
             ) : (
               <>
+                {u.live_available && "Live voice sends microphone audio directly to Google Gemini. We save question and answer transcripts for your private report. Camera preview stays on this device. "}
                 I consent to sending my professional context and answer
                 transcripts to{" "}
                 {u.ai_provider === "openai" ? "OpenAI" : "Google Gemini"} for

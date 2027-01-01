@@ -4,10 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import account, admin, reports, sessions
+from . import account, admin, live, reports, sessions
 from .core import db, env
 
-app = FastAPI(title="InterviewMate AI")
+app = FastAPI(title="AI Smart Interviewer")
 
 
 def rate(ip):
@@ -54,5 +54,5 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["Content-Disposition"],
 )
-for module in (account, sessions, reports, admin):
+for module in (account, sessions, reports, admin, live):
     app.include_router(module.router, prefix="/api")
