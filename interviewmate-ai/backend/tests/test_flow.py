@@ -13,7 +13,10 @@ from pydantic import ValidationError
 name = "test_" + uuid4().hex
 root = "postgresql://mate@127.0.0.1:55439/"
 os.environ.update(
-    LOCAL_DEMO="true", DATABASE_URL=root + name, DAILY_INTERVIEW_LIMIT="10"
+    LOCAL_DEMO="true",
+    DEMO_DATABASE_URL=root + name,
+    DATABASE_URL=root + name,  # Mock provider tests temporarily disable demo mode.
+    DAILY_INTERVIEW_LIMIT="10",
 )
 from app import account, ai, fixtures, reports, sessions, worker
 from app.core import db

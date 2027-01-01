@@ -152,7 +152,8 @@ class DB:
 
 @contextmanager
 def db():
-    dsn = env("DATABASE_URL") or (DEMO_DB if DEMO else "")
+    # A staged Supabase URL must never be used by demo identities.
+    dsn = env("DEMO_DATABASE_URL", DEMO_DB) if DEMO else env("DATABASE_URL")
     check(
         dsn and (not DEMO or dsn.startswith("postgresql://mate@127.0.0.1:55439/")),
         "Database configuration required",
