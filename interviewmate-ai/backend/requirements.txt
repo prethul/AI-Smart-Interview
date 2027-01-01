@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+psycopg[binary]
+httpx
+google-genai
+python-multipart
+python-dotenv
+pymupdf
+python-docx
+fpdf2
+uharfbuzz
+tzdata
+pytest
+ruff
