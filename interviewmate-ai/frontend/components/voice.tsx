@@ -15,7 +15,7 @@ for(let i=0;i<=160;i++){const x=i/80-1,h=Math.sqrt(1-x*x),y=h*((u-.5)*1.15+.36*M
 g.strokeStyle="hsla("+(182+u*95)+",95%,63%,"+(.17+.35*Math.pow(Math.cos(u*9+t),8))+")";g.lineWidth=1.25;g.stroke()}
 for(let i=0;i<800;i++){const a=i*2.4+t*.06,r=Math.sqrt(i/800)*235;g.fillStyle="rgba(255,255,255,"+(.31+.29*Math.sin(i+t))+")";g.fillRect(240+r*Math.cos(a),240+r*Math.sin(a),1.7,1.7)}
 }paint(0);return()=>cancelAnimationFrame(id)},[])
-return <div className={'visual '+state}><canvas ref={ref} width="480" height="480"/><div className="wave">{Array.from({length:57},(_,i)=><i key={i} style={{height:(4+Math.pow(Math.sin(i*.39),2)*Math.sin(Math.PI*i/56)*(27+level*40))+'px',animationDelay:-i*.135+'s'}}/>)}</div>}
+return <div className={'visual '+state}><canvas ref={ref} width="480" height="480"/><div className="wave">{Array.from({length:57},(_,i)=><i key={i} style={{height:(4+Math.pow(Math.sin(i*.39),2)*Math.sin(Math.PI*i/56)*(27+level*40))+'px',animationDelay:-i*.135+'s'}}/>)}</div></div>}
 export function useVoice(change:(s:string)=>void,language="English"){
 const [state,set]=useState("Idle"),[error,warn]=useState(""),[level,meter]=useState(0)
 const rec=useRef<any>(null),cleanup=useRef(()=>{}),version=useRef(0)
