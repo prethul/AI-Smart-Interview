@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useEffectEvent } from "react";
 import { Mic, Volume2, Square, Camera } from "lucide-react";
-import { Brand, Orb, useVoice } from "../components/voice";
+import { LiveRoom, CameraPreview } from "./LiveRoom";
+import { Piku } from "../components/Piku";
+import { Brand, useVoice } from "../components/voice";
 import { Loading, Modal } from "../components/ui";
 import { Row, action, error, interview, report, useData } from "../lib/client";
 import { api, base, headers, demo, navigate } from "../lib/api";
@@ -208,6 +210,7 @@ function Session({ id }: { id: string }) {
     [busy, wait] = useState(false),
     [time, update] = useState(0),
     [saved, mark] = useState(""),
+    [captions, showCaptions] = useState(true),
     dirty = useRef(false);
   function change(s: string) {
     dirty.current = true;
@@ -328,11 +331,12 @@ function Session({ id }: { id: string }) {
   async function cancel() {
     if (await action(path + "/cancel")) navigate("/dashboard");
   }
+  if (r.live_voice && r.status === "active") return <LiveRoom row={r} seconds={left(r.expires_at)} onUpdate={query.refetch} />;
   if (!q)
     return (
       <div className="narrow stack center">
         <Brand />
-        <Orb state="Processing" />
+        <Piku state={r.status === "completed" ? "Interview completed" : "Thinking"} />
         <h2>
           {
             {
@@ -387,7 +391,7 @@ function Session({ id }: { id: string }) {
           onClick={() => {
             if (
               confirm(
-                "End now and evaluate saved answers? Credits will remain spent.",
+                "End now and evaluate saved answers? Credits are charged when your report is ready.",
               )
             )
               send(false, true);
@@ -399,7 +403,8 @@ function Session({ id }: { id: string }) {
       {demo && <small>Local demo · Fixture assessment</small>}
       <div className="room">
         <article className="center">
-          <Orb state={busy ? "Processing" : v.state} level={v.level} />
+          <Piku state={busy ? "Thinking" : v.state} />
+          <progress aria-label="Microphone level" value={v.level} max={1} />
           <b>
             {busy
               ? "Saving…"
@@ -407,7 +412,7 @@ function Session({ id }: { id: string }) {
                 ? "Ready for your answer"
                 : v.state}
           </b>
-          <h2>{q.question_text}</h2>
+
           <button onClick={() => v.speak(q.question_text)}>
             <Volume2 />
             Repeat question
@@ -421,6 +426,7 @@ function Session({ id }: { id: string }) {
             <b>{seconds}s</b>
           </div>
           <progress max={r.question_count} value={r.current_number} />
+          {captions && <h2>{q.question_text}</h2>}
           <label>
             Live transcript
             <textarea
@@ -458,6 +464,8 @@ function Session({ id }: { id: string }) {
         >
           {listening ? <Square /> : <Mic />}
         </button>
+        <button aria-pressed={captions} onClick={() => showCaptions(!captions)}>Question captions</button>
+        <CameraPreview />
         <button disabled={busy} onClick={() => send(true)}>
           Skip
         </button>

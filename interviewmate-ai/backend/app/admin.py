@@ -109,7 +109,7 @@ def refund(g: Refund, a=Depends(admin)):
             "select * from interviews where id=%s and started_at is not null and status in ('failed','cancelled','completed')",
             g.interview_id,
         )
-        check(r)
+        check(r and d.val("select 1 from credit_transactions where interview_id=%s and transaction_type='charge'", g.interview_id), "No settled charge to refund", 409)
         if credit(
             d, r["user_id"], g.interview_id, "refund", r["credit_cost"], g.reason
         ):

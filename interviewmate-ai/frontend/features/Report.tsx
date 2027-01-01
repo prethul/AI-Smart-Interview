@@ -207,7 +207,7 @@ export function Report({ path }: { path: string }) {
             {skills.map((k) => (
               <li key={k}>
                 <div className="row between">
-                  <span>{title(k)}</span>
+                  <span>{k === "completeness" ? "Answer structure" : title(k)}</span>
                   <b>{r[k + "_score"]}/100</b>
                 </div>
                 <progress aria-label={title(k)} value={r[k + "_score"]} max={100} />

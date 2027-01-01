@@ -3,7 +3,7 @@ test("responsive preview", async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    await expect(page.getByText("Try Interactive Demo")).toBeVisible();
+    await expect(page.getByText("Try Sample Interview")).toBeVisible();
     await page.waitForTimeout(1200);
     await page.screenshot({ path: "test-results/home-" + width + ".png" });
     expect(
@@ -55,7 +55,7 @@ test("fresh local fixture through report and sharing", async ({
   const url = await page.locator("output").innerText();
   const download = page.waitForEvent("download");
   await click("Download PDF report");
-  expect((await download).suggestedFilename()).toContain("InterviewMate_AI");
+  expect((await download).suggestedFilename()).toContain("AI_Smart_Interviewer");
   await page.goto(url);
   await expect(page.getByText("Very Good")).toBeVisible();
   await expect(page.getByText("Download PDF report")).toHaveCount(0);

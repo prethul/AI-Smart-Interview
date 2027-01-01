@@ -268,7 +268,7 @@ export function Dashboard({ u, page }: { u: Row; page: string }) {
       </div>
       <Stats data={metrics} />
       <article><h3>Weekly practice scores</h3><PracticeWeek rows={rows} />
-        {rows.length > 0 && <small>Milestone earned ? {rows.length >= 4 ? "Four sessions completed" : "First interview completed"}</small>}
+        {rows.length > 0 && <small>Milestone earned · {rows.length >= 4 ? "Four sessions completed" : "First interview completed"}</small>}
       </article>
       {!latest ? (
         <article className="center">

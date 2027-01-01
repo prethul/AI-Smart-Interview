@@ -23,7 +23,8 @@ import Image from "next/image";
 import { api, auth, demo } from "../lib/api";
 import { Row, interview } from "../lib/client";
 import { PracticeWeek } from "../components/PracticeWeek";
-import { Orb, Brand, Theme, useVoice } from "../components/voice";
+import { Piku } from "../components/Piku";
+import { Brand, Theme, useVoice } from "../components/voice";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { motion } from "motion/react";
@@ -139,17 +140,17 @@ export default function Home({ path }: { path: string }) {
             <div className="hero wrap">
               <div className="copy">
                 <span className="greeting">{profile?.full_name?.trim() ? "Hey " + profile.full_name.trim().split(/\s+/)[0] + ", welcome back!" : "Hey there, welcome in!"}</span>
-                <h1>Your next interview doesn't have to <em>feel scary.</em></h1>
+                <h1>Your next interview doesn’t have to <em>feel scary.</em></h1>
                 <p>Practice with your AI interview coach, make mistakes, and build confidence at your own pace.</p>
                 <div className="row actions">
                   <a href={interview("setup")} className="btn primary"><Mic /> Talk to Piku</a>
                   <button onClick={play}><Play size={16} /> Try Sample Interview</button>
                 </div>
-                <small className="row"><Gift size={16} /> 200 welcome credits ? 4 practice interviews</small>
+                <small className="row"><Gift size={16} /> 200 welcome credits · 4 practice interviews</small>
               </div>
               <figure className="studio-scene">
                 <Image src="/studio/practice.webp" alt="A Bangladeshi professional practicing at a laptop in a sunlit workspace" width={1050} height={700} priority />
-                <button className="piku-intro" onClick={() => v.state === "Speaking" ? v.stop() : v.speak("Hi, I?m Piku, your AI interview coach. Take your time. We can start with a little about you.")}>
+                <button className="piku-intro" onClick={() => v.state === "Speaking" ? v.stop() : v.speak("Hi, I’m Piku, your AI interview coach. Take your time. We can start with a little about you.")}>
                   <Image src="/studio/piku.webp" alt="" width={54} height={54} />
                   <span><strong>Meet Piku</strong><small>{v.state === "Speaking" ? "Stop playback" : "Hear my introduction"}</small></span><Volume2 />
                 </button>
@@ -167,9 +168,9 @@ export default function Home({ path }: { path: string }) {
                     <small>Question {n + 1} of 5</small>
                   </div>
                   <progress value={n + 1} max={5} />
-                  <Orb state={v.state} level={v.level} />
+                  <Piku state={v.state} />
                   <small className="accent">
-                    Piku ? AI interviewer {v.state !== "Idle" && " · " + v.state}
+                    Piku · AI interviewer {v.state !== "Idle" && " · " + v.state}
                   </small>
                   <h3>{questions[n]}</h3>
                   <div className="row controls">
@@ -307,8 +308,8 @@ export default function Home({ path }: { path: string }) {
           <section className="wrap duo">
             <div><span className="greeting">Your practice journey</span><h2>This week in the studio</h2>
               {profile ? <PracticeWeek rows={history} /> : <p>Sign in to see your weekly activity and interview scores.</p>}
-              <a href="/dashboard/analytics">View performance history ?</a></div>
-            <article><h3>Today's challenge</h3><p>Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.</p><button onClick={play}>Practice your introduction <Mic /></button></article>
+              <a href="/dashboard/analytics">View performance history →</a></div>
+            <article><h3>Today’s challenge</h3><p>Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.</p><button onClick={play}>Practice your introduction <Mic /></button></article>
           </section>
           <section className="wrap duo">
             <article id="pricing">

@@ -93,7 +93,7 @@ class PDF(FPDF):
     def header(self):
         self.set_text_color(95, 57, 218)
         self.set_font("Hind", size=15)
-        self.cell(0, 11, "|||  InterviewMate AI", new_x="LMARGIN", new_y="NEXT")
+        self.cell(0, 11, "|||  AI Smart Interviewer", new_x="LMARGIN", new_y="NEXT")
         self.set_draw_color(210, 208, 242)
         self.line(18, 28, 192, 28)
         self.ln(9)
@@ -104,7 +104,7 @@ class PDF(FPDF):
         self.cell(
             0,
             8,
-            f"InterviewMate AI     /     Practice report                                      {self.page_no()}",
+            f"AI Smart Interviewer     /     Practice report                                      {self.page_no()}",
         )
 
     def block(self, text, size=12):
@@ -168,7 +168,7 @@ def pdf(r):
     file = re.sub(
         r"[^\w\u0980-\u09ff.-]",
         "_",
-        f"InterviewMate_AI_{r['full_name'] or 'Candidate'}_{r['job_role']}_{day}.pdf",
+        f"AI_Smart_Interviewer_{r['full_name'] or 'Candidate'}_{r['job_role']}_{day}.pdf",
     )
     return Response(
         bytes(p.output()),
