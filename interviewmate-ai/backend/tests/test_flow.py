@@ -50,6 +50,22 @@ def independent_quota_window(setup):
         )
 
 
+def test_resume_short_manual_entry():
+    headers = {"Authorization": "Bearer demo-8"}
+    for skill in ("python", "R", "বাংলা"):
+        response = client.post("/api/resumes", headers=headers, data={"text": skill})
+        assert response.status_code == 200
+        assert response.json()["sanitized_text"] == skill
+    for invalid in ("   ", "12345", "user@example.com"):
+        assert (
+            client.post(
+                "/api/resumes", headers=headers, data={"text": invalid}
+            ).status_code
+            == 422
+        )
+    assert len(client.get("/api/resumes", headers=headers).json()) == 3
+
+
 def user(n):
     return account.account({"id": str(uuid4()), "email": str(n) + "@example.test"})
 

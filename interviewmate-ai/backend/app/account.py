@@ -202,7 +202,6 @@ def upload(
 ):
     path = None
     name = "Manual entry"
-    content = clean(text)
     if file:
         name = (file.filename or "")[:160]
         data = file.file.read(2097153)
@@ -212,14 +211,21 @@ def upload(
             413,
         )
         content = parse(name.lower(), data)
-        if content and not DEMO:
+        check(
+            len(content) > 10,
+            "Use a readable PDF or DOCX, or enter professional details manually.",
+            422,
+        )
+        if not DEMO:
             path = f"{u['id']}/{uuid4()}." + name.lower().split(".")[-1]
             storage("POST", path, data)
-    check(
-        len(content) > 10,
-        "Use a readable PDF or DOCX, or enter professional details manually.",
-        422,
-    )
+    else:
+        content = clean(text)
+        check(
+            any(char.isalpha() for char in content),
+            "Enter a skill or professional detail, such as Python or SQL. Contact details are filtered out.",
+            422,
+        )
     with db() as d:
         return d.insert(
             "resumes",

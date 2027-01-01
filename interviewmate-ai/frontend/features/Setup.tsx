@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import {
   Upload,
   FileText,
@@ -22,34 +22,58 @@ export function Resumes({ choose }: { choose?: (r: Row) => void }) {
   const list = useData("/resumes"),
     [progress, set] = useState(0),
     [text, type] = useState(""),
-    file = useRef<HTMLInputElement>(null);
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState("");
+  const validText = /\p{L}/u.test(text);
   async function upload(f?: File) {
+    if (busy || (!f && !validText)) return;
+    setNotice("");
     if (f && (!/\.(pdf|docx)$/i.test(f.name) || f.size > 2097152))
       return error(Error("Choose a PDF or DOCX up to 2 MB."));
     const form = new FormData();
     if (f) form.append("file", f);
-    else form.append("text", text);
+    else form.append("text", text.trim());
+    setBusy(true);
     const req = new XMLHttpRequest();
     req.open("POST", base + "/resumes");
-    req.setRequestHeader("Authorization", (await headers()).Authorization);
-    req.upload.onprogress = (e) => set((100 * e.loaded) / e.total);
-    req.onerror = () => {
-      set(0);
-      error(Error("Upload interrupted"));
+    req.timeout = 45000;
+    req.responseType = "json";
+    req.upload.onprogress = (e) => {
+      if (e.lengthComputable) set((100 * e.loaded) / e.total);
     };
-    req.onload = () => {
+    req.onloadend = () => {
       set(0);
-      if (req.status !== 200)
+      setBusy(false);
+    };
+    req.onerror = req.ontimeout = () =>
+      error(
+        Error(
+          "Could not reach the server. Check your connection and try again.",
+        ),
+      );
+    req.onload = () => {
+      if (req.status !== 200 || !req.response?.id)
         return error(
           Error(
-            "Could not read this file. Try a smaller PDF or DOCX or enter details manually.",
+            typeof req.response?.detail === "string"
+              ? req.response.detail
+              : "Could not save this resume. Please try again.",
           ),
         );
       list.refetch();
-      type("");
-      choose?.(JSON.parse(req.responseText));
+      if (!f) type("");
+      setNotice(f ? "Resume uploaded." : "Manual entry saved.");
+      choose?.(req.response);
     };
-    req.send(form);
+    try {
+      req.setRequestHeader("Authorization", (await headers()).Authorization);
+      req.send(form);
+    } catch {
+      setBusy(false);
+      error(
+        Error("Unable to start the upload. Check your sign-in and try again."),
+      );
+    }
   }
   return (
     <div className="stack">
@@ -59,14 +83,14 @@ export function Resumes({ choose }: { choose?: (r: Row) => void }) {
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          upload(e.dataTransfer.files[0]);
+          if (e.dataTransfer.files.length) upload(e.dataTransfer.files[0]);
         }}
       >
         <Upload />
         <label>
           Drop or choose a PDF or DOCX up to 2 MB
           <input
-            ref={file}
+            disabled={busy}
             type="file"
             accept=".pdf,.docx"
             onChange={(e) => {
@@ -80,12 +104,27 @@ export function Resumes({ choose }: { choose?: (r: Row) => void }) {
           Or enter professional information
           <textarea
             value={text}
-            onChange={(e) => type(e.target.value)}
-            placeholder="Skills, education, experience and projects only"
+            disabled={busy}
+            maxLength={4500}
+            onChange={(e) => {
+              type(e.target.value);
+              setNotice("");
+            }}
+            placeholder="Enter a skill like Python, or describe your experience and projects"
           />
         </label>
-        <button disabled={text.trim().length < 11} onClick={() => upload()}>
-          Save manual entry
+        <small role="status">
+          {notice ||
+            (text && !validText
+              ? "Include at least one letter."
+              : "One skill is enough. Leave out personal contact details.")}
+        </small>
+        <button
+          className="btn"
+          disabled={busy || !validText}
+          onClick={() => upload()}
+        >
+          {busy ? "Saving…" : "Save manual entry"}
         </button>
       </div>
       {list.isLoading || list.error ? (
@@ -94,7 +133,9 @@ export function Resumes({ choose }: { choose?: (r: Row) => void }) {
         list.data?.map((r: Row) => (
           <article key={r.id}>
             <details>
-              <summary>{r.file_name}</summary>
+              <summary>
+                {r.file_name.replace(/(\.(?:pdf|docx))(?:\1)+$/i, "$1")}
+              </summary>
               <p className="whitespace-pre-wrap">{r.sanitized_text}</p>
             </details>
             <div className="row">
