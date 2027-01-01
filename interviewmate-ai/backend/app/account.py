@@ -79,7 +79,10 @@ def me(u=Depends(account)):
                 )
             }
             | {
-                "live_available": not DEMO and PROVIDER == "gemini" and bool(env("GEMINI_API_KEY")) and env("GEMINI_LIVE_ENABLED") == "true",
+                "live_available": not DEMO
+                and PROVIDER == "gemini"
+                and bool(env("GEMINI_API_KEY"))
+                and env("GEMINI_LIVE_ENABLED") == "true",
                 "ai_provider": "demo" if DEMO else PROVIDER,
                 "wallet": wallet(d, u),
                 "notifications": d.all(

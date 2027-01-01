@@ -142,8 +142,8 @@ def pdf(r):
         "completeness",
     ):
         n = r[name + "_score"]
-        p.block(name.replace("_", " ").title() + "    " + str(n))
-        p.set_fill_color(112, 78, 225)
+        p.block(("Answer Structure" if name == "completeness" else name.replace("_", " ").title()) + "    " + str(n))
+        p.set_fill_color(36, 84, 71)
         p.rect(18, p.get_y() - 3, 1.65 * n, 2, "F")
         p.ln(4)
     for key in ("strengths", "improvements"):

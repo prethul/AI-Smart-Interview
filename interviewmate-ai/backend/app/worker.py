@@ -162,7 +162,14 @@ def work(provider=None):
                 now() + timedelta(seconds=retry),
                 j["id"],
             )
-        elif retry and j["operation_type"] == "evaluate" and d.val("select 1 from credit_transactions where interview_id=%s and transaction_type='charge'", r["id"]):
+        elif (
+            retry
+            and j["operation_type"] == "evaluate"
+            and d.val(
+                "select 1 from credit_transactions where interview_id=%s and transaction_type='charge'",
+                r["id"],
+            )
+        ):
             # A spent request cannot be replayed without an explicit budget increase.
             d.run(
                 "update ai_jobs set status='blocked',scheduled_at=%s where id=%s",

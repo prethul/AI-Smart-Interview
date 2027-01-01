@@ -36,7 +36,7 @@ const questions = [
   "What would you like to learn next?",
 ];
 const features = [
-  "AI Resume Analysis",
+  "Resume-based practice",
   "Real-Time Voice Interview",
   "Technical Interview",
   "Personalized Questions",
@@ -283,8 +283,7 @@ export default function Home({ path }: { path: string }) {
               })}
             </div>
             <p>
-              HR · Technical · Behavioral · Scenario-Based · Resume · English
-              Speaking · Mixed
+              HR · Technical · Behavioral · Internship · Software Engineering · Frontend · Backend · AI and Machine Learning · IT Support · Networking · Custom role
             </p>
             <button id="sample" onClick={() => show(!sample)}>
               Explore a sample report <TrendingUp />
@@ -309,7 +308,7 @@ export default function Home({ path }: { path: string }) {
             <div><span className="greeting">Your practice journey</span><h2>This week in the studio</h2>
               {profile ? <PracticeWeek rows={history} /> : <p>Sign in to see your weekly activity and interview scores.</p>}
               <a href="/dashboard/analytics">View performance history →</a></div>
-            <article><h3>Today’s challenge</h3><p>Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.</p><button onClick={play}>Practice your introduction <Mic /></button></article>
+            <article><h3>Today’s challenge</h3><p>Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.</p><button onClick={() => {set(0);write("");document.getElementById("preview")?.scrollIntoView({block:"center"});v.speak(questions[0]);}}>Practice your introduction <Mic /></button></article>
           </section>
           <section className="wrap duo">
             <article id="pricing">

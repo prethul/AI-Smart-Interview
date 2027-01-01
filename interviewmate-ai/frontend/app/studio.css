@@ -59,3 +59,11 @@ aside a.selected {box-shadow:inset 3px 0 var(--peach)}
 @media(max-width:800px){.studio-hero .hero{grid-template-columns:1fr}.studio-scene{width:min(490px,100%);margin:20px auto 0}.landing nav .brand{font-size:17px}.landing nav .brand i{display:none}.landing nav.row{justify-content:space-between}.landing nav .btn{display:inline-flex;padding:8px 12px}.studio-sample{gap:28px}.landing nav .theme-picker select{font-size:12px}}
 @media(max-width:420px){.landing nav .brand{display:block;white-space:normal;max-width:98px;line-height:1}.landing nav small{display:none}.practice-week small{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
+
+.week-meter {position:relative;height:34px;width:7px;background:var(--line);margin:5px auto;border-radius:6px;overflow:hidden}
+.week-meter i {position:absolute;bottom:0;left:0;right:0;background:var(--accent);border-radius:6px}
+.completion-sprinkles {position:relative;height:0;pointer-events:none}
+.completion-sprinkles i {position:absolute;top:0;width:5px;height:8px;border-radius:2px;background:var(--peach);opacity:0;animation:celebrate .85s ease-out 1}
+.completion-sprinkles i:nth-child(even){background:var(--accent)}
+@keyframes celebrate {0%{opacity:0;transform:translateY(16px)}25%{opacity:.7}100%{opacity:0;transform:translateY(-18px) rotate(80deg)}}
+@media(prefers-reduced-motion:reduce){.completion-sprinkles{display:none}}

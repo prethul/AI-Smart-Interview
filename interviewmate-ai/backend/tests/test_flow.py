@@ -421,6 +421,7 @@ def test_openai_queue(monkeypatch):
 
 def live_session(monkeypatch, n):
     from app import live
+
     monkeypatch.setattr(sessions, "DEMO", False)
     monkeypatch.setattr(live, "DEMO", False)
     monkeypatch.setenv("GEMINI_LIVE_ENABLED", "true")
@@ -434,7 +435,11 @@ def test_live_transcript_ownership_retry_and_settlement(monkeypatch):
     live, u, i = live_session(monkeypatch, 71)
     with db() as d:
         d.run("update interviews set interaction_id='synthetic' where id=%s", i)
-    turn = live.Turn(number=1, question="How did you test it?", answer="I simulated a disconnect and checked that messages were delivered once.")
+    turn = live.Turn(
+        number=1,
+        question="How did you test it?",
+        answer="I simulated a disconnect and checked that messages were delivered once.",
+    )
     with pytest.raises(HTTPException):
         live.save_turn(i, turn, user(72))
     for _ in range(2):
@@ -451,8 +456,10 @@ def test_live_transcript_ownership_retry_and_settlement(monkeypatch):
 def test_live_provider_failure_releases_hold(monkeypatch):
     live, u, i = live_session(monkeypatch, 73)
     import httpx
+
     def limited(self, url, **kw):
         return httpx.Response(429, request=httpx.Request("POST", url))
+
     monkeypatch.setattr(httpx.Client, "post", limited)
     with pytest.raises(HTTPException) as exc:
         live.token(i, u)
@@ -462,25 +469,43 @@ def test_live_provider_failure_releases_hold(monkeypatch):
     assert not any(t["transaction_type"] == "charge" for t in account.ledger(u))
 
 
-@pytest.mark.skipif(os.getenv("PIKU_LIVE_SMOKE") != "true", reason="Opt-in Google connection using invented data")
+@pytest.mark.skipif(
+    os.getenv("PIKU_LIVE_SMOKE") != "true",
+    reason="Opt-in Google connection using invented data",
+)
 def test_scoped_gemini_interaction(monkeypatch):
-    from google import genai
     import asyncio
+
+    from google import genai
+
     live, u, i = live_session(monkeypatch, 74)
     grant = live.token(i, u)
     assert grant["authToken"].startswith("auth_tokens/")
+
     async def talk():
-        ai_client = genai.Client(api_key=grant["authToken"], http_options={"api_version": "v1beta"})
-        async with ai_client.aio.interactions.connect(grant["interactionId"], api_version="v1beta") as call:
-            await call.send("For this sample interview I built an anonymous chat app with Socket.IO. Ask one follow-up.")
+        ai_client = genai.Client(
+            api_key=grant["authToken"], http_options={"api_version": "v1beta"}
+        )
+        async with ai_client.aio.interactions.connect(
+            grant["interactionId"], api_version="v1beta"
+        ) as call:
+            await call.send(
+                "For this sample interview I built an anonymous chat app with Socket.IO. Ask one follow-up."
+            )
             heard_audio, words = False, []
             async for event in call.receive():
                 if event.event_type == "output.audio.append":
                     heard_audio = bool(event.data)
                 if event.event_type == "output.transcript.delta":
                     words.append(event.text or "")
-                if heard_audio and words and event.event_type == "interaction.status_update" and event.status == "idle":
+                if (
+                    heard_audio
+                    and words
+                    and event.event_type == "interaction.status_update"
+                    and event.status == "idle"
+                ):
                     break
             await call.complete()
             assert heard_audio and len("".join(words).strip()) > 8
+
     asyncio.run(asyncio.wait_for(talk(), timeout=45))

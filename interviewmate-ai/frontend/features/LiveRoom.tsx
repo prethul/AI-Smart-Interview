@@ -28,7 +28,7 @@ export function LiveRoom({row,seconds,onUpdate}:{row:Row;seconds:number;onUpdate
   const path="/interviews/"+row.id;
   const [state,status]=useState("Idle"),[working,busy]=useState(false),[connected,connect]=useState(false),
     [muted,mute]=useState(false),[captions,caption]=useState(true),[notice,say]=useState(""),
-    [question,ask]=useState(""),[partial,hear]=useState(""),[remote,setRemote]=useState<MediaStream|null>(null),
+    [typed,type]=useState(""),[question,ask]=useState(""),[partial,hear]=useState(""),[remote,setRemote]=useState<MediaStream|null>(null),
     [turns,show]=useState<Row[]>(row.turns || []);
   const audio=useRef<HTMLAudioElement>(null), mic=useRef<MediaStream|null>(null),
     connection=useRef<InteractionWebRTCConnection|null>(null), generation=useRef(0),
@@ -116,6 +116,19 @@ export function LiveRoom({row,seconds,onUpdate}:{row:Row;seconds:number;onUpdate
       {!connected?<button className="btn" disabled={working} onClick={start}>{state==="Connection interrupted"?"Reconnect":"Connect microphone"}</button>:<>
         <button onClick={()=>{connection.current?.transport.setAudioEnabled(muted);mute(!muted)}}>{muted?"Unmute":"Mute"}</button>
         <button onClick={()=>void connection.current?.send("Please repeat the question.").catch(()=>say("Reconnect to repeat."))}>Repeat question</button></>}
+      {connected && <form className="row" onSubmit={async e=>{
+        e.preventDefault();
+        if(!typed.trim() || !lastQuestion.current || pending.current)return;
+        const answer=typed.trim();
+        try{
+          pending.current={number:saved.current+1,question:lastQuestion.current,answer};
+          await flush();type("");
+          if(saved.current>=row.question_count){await finish();return}
+          await connection.current?.send(answer);
+          status("Thinking");
+        }catch{say("Could not send the answer. Reconnect to continue.")}
+      }}><input aria-label="Type a live answer" maxLength={1800} placeholder="Or type your answer" value={typed} onChange={e=>type(e.target.value)}/><button disabled={!typed.trim() || !question}>Send</button></form>}
       <button aria-pressed={captions} onClick={()=>caption(!captions)}>Captions</button><CameraPreview/>
+      {!connected && state==="Connection interrupted" && <button disabled={working} onClick={async()=>{try{await api(path+"/cancel","POST");onUpdate()}catch{say("Could not release the room. Try again.")}}}>Leave without a report</button>}
       <button disabled={working} onClick={finish}>End interview</button></div></div>
 }

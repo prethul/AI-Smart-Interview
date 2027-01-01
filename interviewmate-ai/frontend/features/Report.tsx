@@ -166,6 +166,7 @@ export function Report({ path }: { path: string }) {
       </div>
       <div className="charts">
         <article className="center">
+          <div aria-hidden="true" className="completion-sprinkles">{Array.from({length:9}, (_,i)=><i key={i} style={{left:(6+i*11)+"%",animationDelay:(i%3)*90+"ms"}}/>)}</div>
           <div
             className="ring"
             style={{
@@ -259,6 +260,7 @@ export function Report({ path }: { path: string }) {
       )}
       <article>
         <h3>Seven-day improvement plan</h3>
+        {r.topics[0] && <p>Next practice focus · <strong>{r.topics[0]}</strong></p>}
         <b>{r.topics.join(" · ")}</b>
         {r.learning_plan.map((x: string, i: number) => (
           <p key={i}>
