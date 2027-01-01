@@ -41,12 +41,12 @@ export function RadarView({ r }: { r: Row }) {
           score: r[x + "_score"],
         }))}
       >
-        <PolarGrid />
-        <PolarAngleAxis dataKey="name" tick={{ fontSize: 11 }} />
+        <PolarGrid stroke="var(--line)" />
+        <PolarAngleAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--text)" }} />
         <Radar
           dataKey="score"
-          stroke="#7246ef"
-          fill="#7955fa"
+          stroke="var(--accent)"
+          fill="var(--accent)"
           fillOpacity={0.35}
         />
         <Tooltip />
@@ -62,7 +62,7 @@ function Bars({ data, label }: { data: Row[]; label: string }) {
         <BarChart data={data}>
           <XAxis dataKey="name" fontSize={10} />
           <Tooltip />
-          <Bar dataKey="value" fill="#7955fa" radius={6} />
+          <Bar dataKey="value" fill="var(--accent)" radius={6} />
         </BarChart>
       </ResponsiveContainer>
     </article>
@@ -295,7 +295,7 @@ export function Dashboard({ u, page }: { u: Row; page: string }) {
                   <XAxis dataKey="day" fontSize={10} />
                   <YAxis domain={[0, 100]} width={32} />
                   <Tooltip />
-                  <Line dataKey="Score" stroke="#7247f6" strokeWidth={3} />
+                  <Line dataKey="Score" stroke="var(--accent)" strokeWidth={3} />
                   <Line dataKey="Clarity" stroke="#10b981" />
                   <Line dataKey="Technical" stroke="#369afb" />
                 </LineChart>

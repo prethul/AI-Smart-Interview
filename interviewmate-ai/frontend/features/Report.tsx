@@ -140,7 +140,7 @@ export function Report({ path }: { path: string }) {
   );
   return (
     <div className="stack">
-      <div className="row between">
+      <div className="report-heading row between">
         <div>
           <h2>{r.job_role}</h2>
           <small>
@@ -170,7 +170,7 @@ export function Report({ path }: { path: string }) {
             className="ring"
             style={{
               background:
-                "conic-gradient(#794bf7 " +
+                "conic-gradient(var(--accent) " +
                 r.overall_score +
                 "%,var(--line) 0)",
             }}
@@ -201,20 +201,28 @@ export function Report({ path }: { path: string }) {
           </small>
         </article>
         <article>
+          <h3>Skill breakdown</h3>
           <RadarView r={r} />
-          {skills.map((k) => (
-            <div key={k}>
-              {title(k)} · {r[k + "_score"]}
-              <progress value={r[k + "_score"]} max={100} />
-            </div>
-          ))}
+          <ul className="report-skills">
+            {skills.map((k) => (
+              <li key={k}>
+                <div className="row between">
+                  <span>{title(k)}</span>
+                  <b>{r[k + "_score"]}/100</b>
+                </div>
+                <progress aria-label={title(k)} value={r[k + "_score"]} max={100} />
+              </li>
+            ))}
+          </ul>
         </article>
         {["strengths", "improvements"].map((k) => (
           <article key={k}>
             <h3>{title(k)}</h3>
-            {r[k].map((x: string, i: number) => (
-              <p key={i}>{x}</p>
-            ))}
+            <ul className="feedback-points">
+              {r[k].map((x: string, i: number) => (
+                <li key={i}>{x}</li>
+              ))}
+            </ul>
           </article>
         ))}
       </div>

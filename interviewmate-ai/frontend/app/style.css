@@ -1,23 +1,25 @@
 @import "tailwindcss";
 :root {
-  --bg: #f8faff;
-  --fg: #101734;
+  --bg: #f3f5fa;
+  --fg: #182442;
   --card: #fff;
   --text: #54607a;
-  --line: #e2e6f2;
-  --tint: #f0eeff;
-  --accent: #6441df;
+  --line: #dbe1ed;
+  --tint: #e9edff;
+  --accent: #4656bc;
+  --button-fill: linear-gradient(115deg, #5144b8, #354ea3);
   --shade: 0 18px 48px #353c8910;
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bg: #080c18;
+  --bg: #101522;
   --fg: #f4f6ff;
-  --card: #101728;
+  --card: #1a2233;
   --text: #b1bbd4;
   --line: #2a3350;
-  --tint: #242043;
-  --accent: #b5a0ff;
+  --tint: #293454;
+  --accent: #b5c4ff;
+  --button-fill: linear-gradient(115deg, #6151c4, #445eb6);
   color-scheme: dark;
 }
 body {
@@ -109,7 +111,7 @@ button svg,
 .btn,
 .brand i,
 .mic {
-  background: linear-gradient(115deg, #7c3aed, #4c57ee);
+  background: var(--button-fill);
   color: white !important;
   box-shadow: 0 6px 16px #6345f633;
   border: 0;
