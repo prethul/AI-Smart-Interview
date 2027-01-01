@@ -38,6 +38,15 @@ def setup():
             c.execute("drop database " + name)
 
 
+@pytest.fixture(autouse=True)
+def independent_quota_window(setup):
+    # Synthetic errors in another scenario must not open this test's circuit.
+    with db() as d:
+        d.run(
+            "update api_usage_logs set created_at=now()-interval '2 minutes' where status='error'"
+        )
+
+
 def user(n):
     return account.account({"id": str(uuid4()), "email": str(n) + "@example.test"})
 
@@ -201,3 +210,125 @@ def test_daily(monkeypatch):
     with db() as d:
         d.run("update interviews set started_at=now()-interval '1 day' where id=%s", i)
     sessions.cancel(begin(u)["id"], u)
+
+
+def test_recovery_and_refund():
+    u = user(16)
+    i = begin(u)["id"]
+    sessions.start(i, u)
+    sessions.complete(i, u)
+    assert worker.claim()
+    with db() as d:
+        d.run(
+            "update ai_jobs set lease_expires_at=now()-interval '1 minute' where interview_id=%s",
+            i,
+        )
+    worker.work()
+    worker.work()
+    assert account.credits(u)["balance"] == 200
+    with db() as d:
+        assert (
+            d.val(
+                "select count(*) from credit_transactions where transaction_type='refund' and interview_id=%s",
+                i,
+            )
+            == 1
+        )
+        assert (
+            d.val("select count(*) from api_usage_logs where interview_id=%s", i) == 1
+        )
+
+
+def test_rate_limit_recovery(monkeypatch):
+    class Rate(Exception):
+        code = 429
+
+    def unavailable(*args):
+        raise Rate()
+
+    u = user(17)
+    i = begin(u)["id"]
+    sessions.start(i, u)
+    sessions.complete(i, u)
+    worker.work(unavailable)
+    assert sessions.status(i, u)["status"] == "pending"
+    with db() as d:
+        assert d.val("select status from ai_jobs where interview_id=%s", i) == "blocked"
+        d.run("update ai_jobs set scheduled_at=now() where interview_id=%s", i)
+    monkeypatch.setenv("GEMINI_ATTEMPTS", "2")
+    assert worker.work()
+    assert sessions.status(i, u)["status"] == "completed"
+    assert account.credits(u)["balance"] == 150
+
+
+def test_authorization_and_deletion():
+    u = user(18)
+    v = user(19)
+    i = begin(u)["id"]
+    sessions.start(i, u)
+    sessions.complete(i, u)
+    worker.work()
+    reports.share(i, reports.Share(days=1), u)
+    with pytest.raises(HTTPException):
+        sessions.status(i, v)
+    with pytest.raises(HTTPException):
+        account.admin(v)
+    assert account.delete(u)
+    with db() as d:
+        assert not d.val("select id from reports where interview_id=%s", i)
+
+
+def test_reviewer_visibility():
+    u = user(20)
+    v = user(21)
+    with db() as d:
+        v = d.one(
+            "update profiles set role='interviewer' where id=%s returning *", v["id"]
+        )
+    i = begin(u)["id"]
+    sessions.start(i, u)
+    sessions.complete(i, u)
+    worker.work()
+    assert (
+        reports.share(i, reports.Share(days=7, reviewer_email=v["email"]), u)["token"]
+        is None
+    )
+    s = reports.reviews(v)[0]
+    reports.notes(s["id"], reports.Note(note="Private"), v)
+    assert reports.review(s["id"], False, v)["notes"] == [{"note": "Private"}]
+    with pytest.raises(HTTPException):
+        reports.review(s["id"], True, v)
+    reports.revoke(s["id"], u)
+    with pytest.raises(HTTPException):
+        reports.review(s["id"], False, v)
+
+
+def test_sanitization():
+    text = account.professional(
+        "Candidate Name\nEmail a@b.com\nSkills Python\nPhone +8801712345678\nExperience building APIs"
+    )
+    assert (
+        "Python" in text
+        and "Candidate" not in text
+        and "880" not in text
+        and "@" not in text
+    )
+    assert not account.parse("fake.pdf", b"fake")
+
+
+def test_timer_forced_submit():
+    u = user(22)
+    i = begin(u)["id"]
+    r = sessions.start(i, u)
+    sessions.answer(
+        i,
+        sessions.Answer(
+            question_id=r["question"]["id"], answer_text="draft", draft=True
+        ),
+        u,
+    )
+    with db() as d:
+        d.run("update interviews set expires_at=now() where id=%s", i)
+    assert sessions.status(i, u)["status"] == "pending"
+    worker.work()
+    assert reports.report(i, u)["questions"][0]["answer_text"] == "draft"

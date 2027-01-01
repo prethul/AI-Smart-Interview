@@ -45,15 +45,19 @@ class Settings(BaseModel):
     gemini_attempts: int = Field(1, ge=1, le=3)
     maintenance: bool = False
     retention_days: int = Field(365, ge=1)
-    categories: list[str] = [
-        "HR",
-        "Technical",
-        "Behavioral",
-        "Scenario-Based",
-        "Resume-Based",
-        "English Speaking Practice",
-        "Mixed",
-    ]
+    categories: list[str] = Field(
+        default=[
+            "HR",
+            "Technical",
+            "Behavioral",
+            "Scenario-Based",
+            "Resume-Based",
+            "English Speaking Practice",
+            "Mixed",
+        ],
+        min_length=1,
+        max_length=50,
+    )
 
 
 class DB:

@@ -159,7 +159,7 @@ def retry(id: UUID, a=Depends(admin)):
     with db() as d:
         check(
             d.one(
-                "update ai_jobs set scheduled_at=now() where id=%s and status='queued' and attempt_count<%s returning id",
+                "update ai_jobs set status='queued',scheduled_at=case when attempt_count=0 then now() else scheduled_at end where id=%s and status in ('queued','blocked') and attempt_count<%s returning id",
                 id,
                 d.settings().gemini_attempts,
             ),

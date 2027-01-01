@@ -65,9 +65,12 @@ def bank(d, r):
     if r["interview_type"] in ("HR", "Behavioral"):
         role = "HR and Behavioral"
     rows = d.all(
-        """select question,category,difficulty,expected_concepts,rubric from question_bank b where active and job_role=%s and language=%s order by exists(select 1 from interview_questions q join interviews i on i.id=q.interview_id where i.user_id=%s and q.question_text=b.question and i.created_at>now()-interval '30 days'),random()""",
+        """select question,category,difficulty,expected_concepts,rubric from question_bank b where active and job_role=%s and language=%s and (category=%s or %s='Mixed' or (%s='HR' and category='Behavioral')) order by exists(select 1 from interview_questions q join interviews i on i.id=q.interview_id where i.user_id=%s and q.question_text=b.question and i.created_at>now()-interval '30 days'),random()""",
         role,
         r["language"],
+        r["interview_type"],
+        r["interview_type"],
+        r["interview_type"],
         r["user_id"],
     )
     result = []
@@ -128,7 +131,7 @@ def promote(d, c):
         reserved = d.val(
             "select coalesce(sum(case when status='preparing' then 2 else 1 end),0) from interviews where status in ('ready','active','preparing','pending')"
         )
-        if quota(d, c)["remaining"] < reserved + (1 if qs else 2):
+        if quota(d, c)["remaining"] < (reserved + (1 if qs else 2)) * c.gemini_attempts:
             break
         d.run("delete from interview_queue where interview_id=%s", i)
         if daily(d, u) >= c.daily_interview_limit or not d.one(
@@ -242,6 +245,10 @@ def view(d, i, u):
     r.pop("context")
     r["server_time"] = now()
     if r["status"] == "waiting":
+        r["quota_wait"] = (
+            d.val("select count(*) from interview_slots")
+            < d.settings().max_concurrent_interviews
+        )
         r["position"] = d.val(
             "select count(*) from interview_queue where joined_at<=(select joined_at from interview_queue where interview_id=%s)",
             i,
@@ -342,7 +349,10 @@ def create(s: Setup, u=Depends(account)):
 def history(u=Depends(account)):
     with db() as d:
         return d.all(
-            """select i.id,i.job_role,i.interview_type,i.difficulty,i.created_at,i.started_at,i.completed_at,i.status,e.overall_score,e.technical_score,e.communication_score,e.problem_solving_score,e.completeness_score,e.relevance_score,e.topics from interviews i left join interview_evaluations e on i.id=e.interview_id where i.user_id=%s and not deleted order by i.created_at desc""",
+            """select i.id,i.job_role,i.interview_type,i.difficulty,i.created_at,i.started_at,i.completed_at,i.status,e.overall_score,e.technical_score,e.communication_score,e.problem_solving_score,e.completeness_score,e.relevance_score,e.topics,
+              (select json_agg(json_build_object('category',q.category,'overall_score',a.score,'missed',a.missing_concepts))
+               from question_evaluations a join interview_questions q on a.question_id=q.id where a.evaluation_id=e.id) analysis
+              from interviews i left join interview_evaluations e on i.id=e.interview_id where i.user_id=%s and not deleted order by i.created_at desc""",
             u["id"],
         )
 

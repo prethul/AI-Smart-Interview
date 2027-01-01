@@ -4,7 +4,7 @@ import time
 from datetime import timedelta
 
 from . import ai
-from .core import DEMO, db, now
+from .core import DEMO, db, env, now
 from .sessions import erase, fail, promote, quota, ready, tick
 
 
@@ -13,11 +13,28 @@ def claim():
         d.lock()
         c = d.settings()
         tick(d)
+        for expired in d.all(
+            "select i.* from interviews i join ai_jobs j on i.id=j.interview_id where j.status='blocked' and j.created_at<now()-interval '24 hours' for update"
+        ):
+            fail(d, expired)
+        d.run(
+            "update ai_jobs set status='queued' where status='blocked' and attempt_count<%s and scheduled_at<=now()",
+            c.gemini_attempts,
+        )
         for item in d.all(
             "select id from interviews where not deleted and completed_at<now()-make_interval(days=>%s) and status in ('completed','failed','cancelled') limit 20",
             c.retention_days,
         ):
             erase(d, item["id"])
+        if not DEMO and not all(
+            (
+                c.gemini_rpm_limit,
+                c.gemini_tpm_limit,
+                c.gemini_rpd_limit,
+                env("GEMINI_API_KEY"),
+            )
+        ):
+            return
         promote(d, c)
         j = d.one(
             """select * from ai_jobs where (status='queued' and scheduled_at<=now()) or (status='running' and lease_expires_at<now()) order by priority,created_at limit 1 for update skip locked"""
@@ -144,6 +161,18 @@ def work(provider=None):
                 "update ai_jobs set status='queued',scheduled_at=%s where id=%s",
                 now() + timedelta(seconds=retry),
                 j["id"],
+            )
+        elif retry and j["operation_type"] == "evaluate":
+            # A spent request cannot be replayed without an explicit budget increase.
+            d.run(
+                "update ai_jobs set status='blocked',scheduled_at=%s where id=%s",
+                now() + timedelta(seconds=retry),
+                j["id"],
+            )
+            d.insert(
+                "notifications",
+                user_id=r["user_id"],
+                message="Provider temporarily unavailable. Your report is pending review and answers are saved.",
             )
         else:
             fail(d, r)
