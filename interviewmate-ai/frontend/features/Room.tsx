@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useEffectEvent } from "react";
 import { Mic, Volume2, Square, Camera } from "lucide-react";
 import { LiveRoom, CameraPreview } from "./LiveRoom";
 import { Piku } from "../components/Piku";
-import { Brand, useVoice } from "../components/voice";
+import { Brand, preferredVoice, useVoice, voiceKey } from "../components/voice";
 import { Loading, Modal } from "../components/ui";
 import { Row, action, error, interview, report, useData } from "../lib/client";
 import { api, base, headers, demo, navigate } from "../lib/api";
@@ -31,6 +31,7 @@ function Online() {
 export function Device({ u }: { u: Row }) {
   const [data, set] = useState<Row>(),
     [voices, load] = useState<SpeechSynthesisVoice[]>([]),
+    [voicePreference, setVoicePreference] = useState(""),
     [busy, wait] = useState(false),
     [cam, toggle] = useState(false);
   const [sample, setSample] = useState("");
@@ -38,7 +39,15 @@ export function Device({ u }: { u: Row }) {
     v = useVoice(setSample, data?.language);
   useEffect(() => {
     set(JSON.parse(sessionStorage.setup || "{}"));
-    const update = () => load(window.speechSynthesis?.getVoices() || []);
+    setVoicePreference(localStorage.voice || "");
+    const update = () => {
+      const available = window.speechSynthesis?.getVoices() || [];
+      load(
+        Array.from(
+          new Map(available.map((voice) => [voiceKey(voice), voice])).values(),
+        ),
+      );
+    };
     update();
     window.speechSynthesis?.addEventListener("voiceschanged", update);
     return () =>
@@ -83,6 +92,7 @@ export function Device({ u }: { u: Row }) {
       location.assign(interview("waiting"));
     } else wait(false);
   }
+  const selectedVoice = preferredVoice(voices, voicePreference);
   return (
     <article className="stack narrow">
       <Online />
@@ -101,12 +111,15 @@ export function Device({ u }: { u: Row }) {
       <label>
         Playback voice
         <select
-          defaultValue={localStorage.voice || ""}
-          onChange={(e) => (localStorage.voice = e.target.value)}
+          value={selectedVoice ? voiceKey(selectedVoice) : ""}
+          onChange={(e) => {
+            localStorage.voice = e.target.value;
+            setVoicePreference(e.target.value);
+          }}
         >
           <option value="">Language default</option>
           {voices.map((x) => (
-            <option key={x.voiceURI} value={x.name}>
+            <option key={voiceKey(x)} value={voiceKey(x)}>
               {x.name} · {x.lang}
             </option>
           ))}

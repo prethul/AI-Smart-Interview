@@ -2,6 +2,26 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines } from "lucide-react";
 import { api, auth, demo } from "../lib/api";
+
+export function voiceKey(voice: SpeechSynthesisVoice) {
+  return JSON.stringify([
+    voice.voiceURI,
+    voice.name,
+    voice.lang,
+    voice.localService,
+  ]);
+}
+
+export function preferredVoice(
+  voices: SpeechSynthesisVoice[],
+  preference: string,
+) {
+  return (
+    voices.find((voice) => voiceKey(voice) === preference) ??
+    voices.find((voice) => voice.name === preference)
+  );
+}
+
 export function Brand() {
   return (
     <a className="brand" href="/">
@@ -257,7 +277,7 @@ export function useVoice(change: (s: string) => void, language = "English") {
     const u = new SpeechSynthesisUtterance(s);
     u.lang = language === "Bangla" ? "bn-BD" : "en-US";
     u.voice =
-      speechSynthesis.getVoices().find((v) => v.name === localStorage.voice) ||
+      preferredVoice(speechSynthesis.getVoices(), localStorage.voice || "") ||
       null;
     u.rate = Number(localStorage.speed) || 1;
     const v = version.current;

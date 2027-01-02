@@ -1,4 +1,83 @@
 import { test, expect } from "@playwright/test";
+
+test("device check keeps distinct voices when the browser repeats a URI", async ({
+  page,
+}) => {
+  const warnings: string[] = [];
+  page.on("pageerror", (error) => console.error(error.message));
+  page.on("console", (message) => {
+    if (message.text().includes("same key")) warnings.push(message.text());
+  });
+  await page.addInitScript(() => {
+    const name = "Microsoft David - English (United States)";
+    const voice = { name, voiceURI: name, lang: "en-US", localService: true };
+    Object.defineProperty(speechSynthesis, "getVoices", {
+      value: () => [voice, { ...voice }, { ...voice, lang: "en-GB" }],
+    });
+    localStorage.voice ??= name;
+    sessionStorage.setup = JSON.stringify({
+      request_id: "voice-test",
+      language: "English",
+    });
+  });
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    configFile: false,
+    envDir: false,
+    server: { host: "127.0.0.1", port: 0 },
+    define: {
+      "process.env": JSON.stringify({
+        NEXT_PUBLIC_LOCAL_DEMO: "true",
+        NEXT_PUBLIC_API_URL: "/api",
+      }),
+    },
+    plugins: [
+      {
+        name: "device-test",
+        resolveId(id) {
+          if (id === "/device-test.js") return id;
+        },
+        load(id) {
+          if (id === "/device-test.js")
+            return `
+          import React from "react";
+          import {createRoot} from "react-dom/client";
+          import {Device} from "/features/Room.tsx";
+          createRoot(document.querySelector("#root")).render(
+            React.createElement(Device, {u: {wallet: {available: 200}, interview_cost: 50}})
+          );
+        `;
+        },
+      },
+    ],
+  });
+  await server.listen();
+  try {
+    const url = server.resolvedUrls!.local[0] + "device-test";
+    await page.route(url, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<script>window.process = {env: {NODE_ENV: "development"}}</script><main id="root"></main><script type="module" src="/device-test.js"></script>',
+      }),
+    );
+    await page.goto(url);
+    const picker = page.getByLabel("Playback voice");
+    await expect(picker.locator("option")).toHaveCount(3, { timeout: 20000 });
+    await expect(picker.locator("option:checked")).toContainText("en-US");
+    await picker.selectOption({
+      label: "Microsoft David - English (United States) · en-GB",
+    });
+    await page.evaluate(() =>
+      speechSynthesis.dispatchEvent(new Event("voiceschanged")),
+    );
+    await page.reload();
+    await expect(picker.locator("option:checked")).toContainText("en-GB");
+    expect(warnings).toEqual([]);
+  } finally {
+    await server.close();
+  }
+});
+
 test("responsive preview", async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
