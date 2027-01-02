@@ -35,6 +35,8 @@ const questions = [
   "How would you test a responsive menu?",
   "What would you like to learn next?",
 ];
+const projectChallenge =
+  "Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.";
 const features = [
   "Resume-based practice",
   "Real-Time Voice Interview",
@@ -57,6 +59,7 @@ const info: Record<string, string> = {
 };
 export default function Home({ path }: { path: string }) {
   const [n, set] = useState(0),
+    [challenge, setChallenge] = useState(false),
     [answer, write] = useState(""),
     [open, toggle] = useState(false),
     [sample, show] = useState(false);
@@ -91,18 +94,26 @@ export default function Home({ path }: { path: string }) {
   useEffect(() => {
     let mounted = true;
     async function load() {
-      if (demo || !process.env.NEXT_PUBLIC_SUPABASE_URL || !(await auth().auth.getSession()).data.session) return;
+      if (
+        demo ||
+        !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+        !(await auth().auth.getSession()).data.session
+      )
+        return;
       const me = await api("/me");
       if (mounted) setProfile(me);
       const rows = await api("/interviews/history");
-      if (mounted) setHistory(rows.filter((row: Row) => row.status === "completed"));
+      if (mounted)
+        setHistory(rows.filter((row: Row) => row.status === "completed"));
     }
     load().catch(() => {});
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, []);
-  function play() {
+  function play(prompt: string) {
     document.getElementById("preview")?.scrollIntoView({ block: "center" });
-    v.speak(questions[n]);
+    v.speak(prompt);
   }
   return (
     <main className="landing">
@@ -113,12 +124,16 @@ export default function Home({ path }: { path: string }) {
             className={"links row " + (open ? "open" : "")}
             onClick={() => toggle(false)}
           >
-            <a href="/#home">Home</a><a href="/#how-it-works">How it works</a>
-            <a href="/#features">Practice</a><a href="/dashboard">Dashboard</a>
+            <a href="/#home">Home</a>
+            <a href="/#how-it-works">How it works</a>
+            <a href="/#features">Practice</a>
+            <a href="/dashboard">Dashboard</a>
           </div>
           <Theme preference={profile?.theme} />
           {profile && <small>{profile.wallet.available} credits</small>}
-          <a className="btn" href={profile ? "/dashboard/profile" : "/login"}>{profile ? "Profile" : "Login"}</a>
+          <a className="btn" href={profile ? "/dashboard/profile" : "/login"}>
+            {profile ? "Profile" : "Login"}
+          </a>
           <button
             aria-label="Menu"
             className="mobile icon"
@@ -139,78 +154,145 @@ export default function Home({ path }: { path: string }) {
           <div className="studio-hero" id="home">
             <div className="hero wrap">
               <div className="copy">
-                <span className="greeting">{profile?.full_name?.trim() ? "Hey " + profile.full_name.trim().split(/\s+/)[0] + ", welcome back!" : "Hey there, welcome in!"}</span>
-                <h1>Your next interview doesn’t have to <em>feel scary.</em></h1>
-                <p>Practice with your AI interview coach, make mistakes, and build confidence at your own pace.</p>
+                <span className="greeting">
+                  {profile?.full_name?.trim()
+                    ? "Hey " +
+                      profile.full_name.trim().split(/\s+/)[0] +
+                      ", welcome back!"
+                    : "Hey there, welcome in!"}
+                </span>
+                <h1>
+                  Your next interview doesn’t have to <em>feel scary.</em>
+                </h1>
+                <p>
+                  Practice with your AI interview coach, make mistakes, and
+                  build confidence at your own pace.
+                </p>
                 <div className="row actions">
-                  <a href={interview("setup")} className="btn primary"><Mic /> Talk to Piku</a>
-                  <button onClick={play}><Play size={16} /> Try Sample Interview</button>
+                  <a href={interview("setup")} className="btn primary">
+                    <Mic /> Talk to Piku
+                  </a>
+                  <button
+                    onClick={() => {
+                      if (challenge) write("");
+                      setChallenge(false);
+                      play(questions[n]);
+                    }}
+                  >
+                    <Play size={16} /> Try Sample Interview
+                  </button>
                 </div>
-                <small className="row"><Gift size={16} /> 200 welcome credits · 4 practice interviews</small>
+                <small className="row">
+                  <Gift size={16} /> 200 welcome credits · 4 practice interviews
+                </small>
               </div>
               <figure className="studio-scene">
-                <Image src="/studio/practice.webp" alt="A Bangladeshi professional practicing at a laptop in a sunlit workspace" width={1050} height={700} priority />
-                <button className="piku-intro" onClick={() => v.state === "Speaking" ? v.stop() : v.speak("Hi, I’m Piku, your AI interview coach. Take your time. We can start with a little about you.")}>
-                  <Image src="/studio/piku.webp" alt="" width={54} height={54} />
-                  <span><strong>Meet Piku</strong><small>{v.state === "Speaking" ? "Stop playback" : "Hear my introduction"}</small></span><Volume2 />
+                <Image
+                  src="/studio/practice.webp"
+                  alt="A Bangladeshi professional practicing at a laptop in a sunlit workspace"
+                  width={1050}
+                  height={700}
+                  priority
+                />
+                <button
+                  className="piku-intro"
+                  onClick={() =>
+                    v.state === "Speaking"
+                      ? v.stop()
+                      : v.speak(
+                          "Hi, I’m Piku, your AI interview coach. Take your time. We can start with a little about you.",
+                        )
+                  }
+                >
+                  <Piku compact state={v.state} />
+                  <span>
+                    <strong>Meet Piku</strong>
+                    <small>
+                      {v.state === "Speaking"
+                        ? "Stop playback"
+                        : "Hear my introduction"}
+                    </small>
+                  </span>
+                  <Volume2 />
                 </button>
               </figure>
             </div>
           </div>
           <section className="wrap duo studio-sample" id="practice">
-            <div><span className="greeting">Meet your coach</span><h2>A practice room with Piku</h2><p>Try a sample question, replay it, or practice your answer aloud. This free demo uses browser speech and sample prompts.</p>
-            <a className="btn" href={interview("setup")}>Choose an interview <ArrowRight /></a></div>
-                <div className="preview" id="preview">
-                  <div className="row between">
-                    <strong className="row">
-                      <span className="dot" /> Sample interview
-                    </strong>
-                    <small>Question {n + 1} of 5</small>
-                  </div>
-                  <progress value={n + 1} max={5} />
-                  <Piku state={v.state} />
-                  <small className="accent">
-                    Piku · AI interviewer {v.state !== "Idle" && " · " + v.state}
-                  </small>
-                  <h3>{questions[n]}</h3>
-                  <div className="row controls">
-                    <button className="icon" aria-label="Repeat" onClick={play}>
-                      <Volume2 />
-                    </button>
-                    <button
-                      aria-label="Toggle microphone"
-                      className="mic"
-                      onClick={() => (listening ? v.stop() : v.listen(answer))}
-                    >
-                      {listening ? <Square /> : <Mic />}
-                    </button>
-                    <button
-                      className="icon"
-                      aria-label="Next question"
-                      onClick={() => {
-                        v.stop();
-                        set((n + 1) % 5);
-                        write("");
-                      }}
-                    >
-                      <ChevronRight />
-                    </button>
-                  </div>
-                  <input
-                    aria-label="Demo transcript"
-                    value={answer}
-                    onChange={(e) => write(e.target.value)}
-                    placeholder="Tap the mic or type your answer…"
-                  />
-                  {v.canInstall && (
-                    <button onClick={v.install}>
-                      Install on-device speech
-                    </button>
-                  )}
-                  <small className="privacy" role="status">
-                    {v.error || v.guidance}
-                  </small>
-                </div>
+            <div>
+              <span className="greeting">Meet your coach</span>
+              <h2>A practice room with Piku</h2>
+              <p>
+                Try a sample question, replay it, or practice your answer aloud.
+                This free demo uses browser speech and sample prompts.
+              </p>
+              <a className="btn" href={interview("setup")}>
+                Choose an interview <ArrowRight />
+              </a>
+            </div>
+            <div className="preview" id="preview">
+              <div className="row between">
+                <strong className="row">
+                  <span className="dot" /> Sample interview
+                </strong>
+                <small>
+                  {challenge
+                    ? "Daily challenge"
+                    : `Question ${n + 1} of ${questions.length}`}
+                </small>
+              </div>
+              <progress
+                value={challenge ? 1 : n + 1}
+                max={challenge ? 1 : questions.length}
+              />
+              <Piku state={v.state} />
+              <small className="accent">
+                Piku · AI interviewer {v.state !== "Idle" && " · " + v.state}
+              </small>
+              <h3>{challenge ? projectChallenge : questions[n]}</h3>
+              <div className="row controls">
+                <button
+                  className="icon"
+                  aria-label="Repeat"
+                  onClick={() =>
+                    play(challenge ? projectChallenge : questions[n])
+                  }
+                >
+                  <Volume2 />
+                </button>
+                <button
+                  aria-label="Toggle microphone"
+                  className="mic"
+                  onClick={() => (listening ? v.stop() : v.listen(answer))}
+                >
+                  {listening ? <Square /> : <Mic />}
+                </button>
+                <button
+                  className="icon"
+                  aria-label="Next question"
+                  onClick={() => {
+                    v.stop();
+                    set(challenge ? 0 : (n + 1) % questions.length);
+                    setChallenge(false);
+                    write("");
+                  }}
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+              <input
+                aria-label="Demo transcript"
+                value={answer}
+                onChange={(e) => write(e.target.value)}
+                placeholder="Tap the mic or type your answer…"
+              />
+              {v.canInstall && (
+                <button onClick={v.install}>Install on-device speech</button>
+              )}
+              <small className="privacy" role="status">
+                {v.error || v.guidance}
+              </small>
+            </div>
           </section>
           <section id="how-it-works" className="wrap center">
             <div className="eyebrow">How it works</div>
@@ -283,7 +365,9 @@ export default function Home({ path }: { path: string }) {
               })}
             </div>
             <p>
-              HR · Technical · Behavioral · Internship · Software Engineering · Frontend · Backend · AI and Machine Learning · IT Support · Networking · Custom role
+              HR · Technical · Behavioral · Internship · Software Engineering ·
+              Frontend · Backend · AI and Machine Learning · IT Support ·
+              Networking · Custom role
             </p>
             <button id="sample" onClick={() => show(!sample)}>
               Explore a sample report <TrendingUp />
@@ -305,10 +389,29 @@ export default function Home({ path }: { path: string }) {
             )}
           </section>
           <section className="wrap duo">
-            <div><span className="greeting">Your practice journey</span><h2>This week in the studio</h2>
-              {profile ? <PracticeWeek rows={history} /> : <p>Sign in to see your weekly activity and interview scores.</p>}
-              <a href="/dashboard/analytics">View performance history →</a></div>
-            <article><h3>Today’s challenge</h3><p>Introduce one project in a minute. Explain the problem, the choice you made, and how you knew it worked.</p><button onClick={() => {set(0);write("");document.getElementById("preview")?.scrollIntoView({block:"center"});v.speak(questions[0]);}}>Practice your introduction <Mic /></button></article>
+            <div>
+              <span className="greeting">Your practice journey</span>
+              <h2>This week in the studio</h2>
+              {profile ? (
+                <PracticeWeek rows={history} />
+              ) : (
+                <p>Sign in to see your weekly activity and interview scores.</p>
+              )}
+              <a href="/dashboard/analytics">View performance history →</a>
+            </div>
+            <article>
+              <h3>Today’s challenge</h3>
+              <p>{projectChallenge}</p>
+              <button
+                onClick={() => {
+                  setChallenge(true);
+                  write("");
+                  play(projectChallenge);
+                }}
+              >
+                Practice this challenge <Mic />
+              </button>
+            </article>
           </section>
           <section className="wrap duo">
             <article id="pricing">

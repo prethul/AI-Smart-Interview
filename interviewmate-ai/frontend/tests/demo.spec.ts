@@ -13,6 +13,31 @@ test("responsive preview", async ({ page }) => {
     await expect(page.getByText(/slow landing page/)).toBeVisible();
   }
 });
+test("daily challenge opens its project prompt and returns to the sample", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Practice this challenge" }).click();
+  const preview = page.locator("#preview");
+  await expect(preview.getByRole("heading")).toHaveText(
+    /Introduce one project/,
+  );
+  await preview.getByLabel("Demo transcript").fill("My project");
+  await preview.getByLabel("Next question").click();
+  await expect(preview.getByText("Question 1 of 5")).toBeVisible();
+  await expect(preview.getByLabel("Demo transcript")).toHaveValue("");
+});
+
+test("studio theme persists across reloads", async ({ page }) => {
+  await page.goto("/");
+  for (const theme of ["coffee", "midnight", "sage"]) {
+    await page.getByLabel("Studio theme").selectOption(theme);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.getByLabel("Studio theme")).toHaveValue(theme);
+  }
+});
+
 test("fresh local fixture through report and sharing", async ({
   page,
   request,
@@ -55,7 +80,9 @@ test("fresh local fixture through report and sharing", async ({
   const url = await page.locator("output").innerText();
   const download = page.waitForEvent("download");
   await click("Download PDF report");
-  expect((await download).suggestedFilename()).toContain("AI_Smart_Interviewer");
+  expect((await download).suggestedFilename()).toContain(
+    "AI_Smart_Interviewer",
+  );
   await page.goto(url);
   await expect(page.getByText("Very Good")).toBeVisible();
   await expect(page.getByText("Download PDF report")).toHaveCount(0);

@@ -507,5 +507,47 @@ def test_scoped_gemini_interaction(monkeypatch):
                     break
             await call.complete()
             assert heard_audio and len("".join(words).strip()) > 8
+            return "".join(words).strip()
 
-    asyncio.run(asyncio.wait_for(talk(), timeout=45))
+    question = asyncio.run(asyncio.wait_for(talk(), timeout=45))
+    live.save_turn(i, live.Turn(number=1, question=question, answer="I stored message IDs, simulated disconnects, and checked for duplicate delivery on reconnect."), u)
+    sessions.complete(i, u)
+    assert worker.work(ai.generate)
+    assert sessions.status(i, u)["status"] == "completed"
+    assert reports.download(i, u).body.startswith(b"%PDF")
+    assert account.credits(u)["balance"] == 150
+
+
+@pytest.mark.skipif(os.getenv("PIKU_BROWSER_SMOKE") != "true", reason="Opt-in Chrome WebRTC smoke")
+def test_live_browser_room(monkeypatch):
+    import json
+    import subprocess
+    live, u, i = live_session(monkeypatch, 75)
+    grant = live.token(i, u)
+    subprocess.run(
+        ["node", "tests/piku-browser.mjs"], input=json.dumps(grant), text=True,
+        cwd=Path("../frontend"), check=True, timeout=150,
+    )
+
+
+def test_documents_and_job_description():
+    import io
+
+    import docx
+    import pymupdf
+    files = []
+    with pymupdf.open() as document:
+        document.new_page().insert_text((50, 70), "Projects: Built a support queue with Python.")
+        files.append(("resume.pdf", document.tobytes(), "application/pdf"))
+    document = docx.Document()
+    document.add_paragraph("Projects: Built a support queue with Python.")
+    output = io.BytesIO()
+    document.save(output)
+    files.append(("resume.docx", output.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+    headers = {"Authorization":"Bearer demo-8"}
+    for file in files:
+        result = client.post("/api/resumes", files={"file":file}, headers=headers)
+        assert result.status_code == 200 and "Python" in result.json()["sanitized_text"]
+        assert client.delete("/api/resumes/"+str(result.json()["id"]), headers=headers).is_success
+        jd = client.post("/api/job-description", files={"file":file}, headers=headers)
+        assert jd.is_success and "Python" in jd.json()["text"]

@@ -16,7 +16,7 @@ import {
   roles,
   title,
 } from "../lib/client";
-import { headers, base, navigate } from "../lib/api";
+import { api, headers, base, navigate } from "../lib/api";
 import { Picker, Loading } from "../components/ui";
 export function Resumes({ choose }: { choose?: (r: Row) => void }) {
   const list = useData("/resumes"),
@@ -173,6 +173,7 @@ export function Setup({ u }: { u: Row }) {
     [source, pick] = useState(1),
     [resume, select] = useState<Row>(),
     [description, write] = useState(""),
+    [reading, setReading] = useState(false),
     [consent, agree] = useState(false);
   const [data, set] = useState<Row>({
     job_role: u.target_job_role || roles[0],
@@ -269,14 +270,30 @@ export function Setup({ u }: { u: Row }) {
               </>
             ))}
           {needsJD && (
+            <div className="stack">
+            <label>Upload job description (PDF or DOCX, up to 2 MB)
+              <input type="file" accept=".pdf,.docx" disabled={reading} onChange={async e => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (!file) return;
+                if (file.size > 2097152) return error(Error("Choose a file up to 2 MB."));
+                const form = new FormData();
+                form.append("file", file);
+                setReading(true);
+                try { const result = await api("/job-description", "POST", form); write(result.text); }
+                catch (err) {error(err);}
+                finally {setReading(false);}
+              }}/>
+            </label>
             <label>
               Job description
               <textarea
                 maxLength={1500}
                 value={description}
+                disabled={reading}
                 onChange={(e) => write(e.target.value)}
               />
-            </label>
+            </label></div>
           )}
         </>
       ) : step === 2 ? (
@@ -360,7 +377,7 @@ export function Setup({ u }: { u: Row }) {
           disabled={
             (step === 1 &&
               ((needsResume && !resume?.sanitized_text.trim()) ||
-                (needsJD && !description.trim()))) ||
+                (needsJD && (reading || !description.trim())))) ||
             (step === 2 && !data.job_role.trim()) ||
             (step === 7 && (!consent || balance < cost))
           }

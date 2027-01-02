@@ -1,6 +1,6 @@
 # PostgreSQL and storage
 
-Run database/migrations/001.sql once with ON_ERROR_STOP on a fresh PostgreSQL database. In Supabase also run database/supabase.sql in the SQL editor. This creates the private resumes bucket with MIME and file limits. Inspect existing storage policies to ensure no unrelated permissive policy exposes this bucket. Never expose the mate schema in the Data API.
+Run database/migrations/001.sql and then database/migrations/002_piku.sql once with ON_ERROR_STOP on a fresh PostgreSQL database. In Supabase also run database/supabase.sql in the SQL editor. This creates the private resumes bucket with MIME and file limits. Inspect existing storage policies to ensure no unrelated permissive policy exposes this bucket. Never expose the mate schema in the Data API.
 
 Set DATABASE_URL to a TLS-enabled direct PostgreSQL or session pooler DSN. Use a dedicated database role owning the application schema and tables. RLS is enabled without browser policies. Access is intentionally denied to anon and authenticated database clients. The trusted API role needs owner access and applies per-user authorization. The API and all workers must point to the same schema. No Supabase Auth schema trigger is required.
 

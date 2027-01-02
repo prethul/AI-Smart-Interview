@@ -16,24 +16,46 @@ export function Theme({ preference }: { preference?: string } = {}) {
   const [theme, setTheme] = useState("sage");
   const [message, setMessage] = useState("");
   useEffect(() => {
-    const value = preference || document.documentElement.dataset.theme || "sage";
+    const value =
+      preference || document.documentElement.dataset.theme || "sage";
     document.documentElement.dataset.theme = value;
     setTheme(value);
-    try { localStorage.theme = value; } catch {}
+    try {
+      localStorage.theme = value;
+    } catch {}
   }, [preference]);
   async function choose(value: string) {
     document.documentElement.dataset.theme = value;
     setTheme(value);
-    try { localStorage.theme = value; } catch {}
+    try {
+      localStorage.theme = value;
+    } catch {}
     setMessage("");
     try {
-      if (!demo && process.env.NEXT_PUBLIC_SUPABASE_URL && (await auth().auth.getSession()).data.session)
+      if (
+        !demo &&
+        process.env.NEXT_PUBLIC_SUPABASE_URL &&
+        (await auth().auth.getSession()).data.session
+      )
         await api("/me", "PATCH", { theme: value });
-    } catch { setMessage("Theme saved on this device. Account sync unavailable."); }
+    } catch {
+      setMessage("Theme saved on this device. Account sync unavailable.");
+    }
   }
-  return <span className="theme-picker"><select aria-label="Studio theme" value={theme} onChange={e => void choose(e.target.value)}>
-    <option value="sage">Sage Garden</option><option value="coffee">Coffee Desk</option><option value="midnight">Midnight Focus</option>
-  </select>{message && <small role="status">{message}</small>}</span>;
+  return (
+    <span className="theme-picker">
+      <select
+        aria-label="Studio theme"
+        value={theme}
+        onChange={(e) => void choose(e.target.value)}
+      >
+        <option value="sage">Sage Garden</option>
+        <option value="coffee">Coffee Desk</option>
+        <option value="midnight">Midnight Focus</option>
+      </select>
+      {message && <small role="status">{message}</small>}
+    </span>
+  );
 }
 export function Orb({
   state = "",
@@ -97,12 +119,14 @@ export function Orb({
           <i
             key={i}
             style={{
-              height: Number((
-                4 +
-                Math.pow(Math.sin(i * 0.39), 2) *
-                  Math.sin((Math.PI * i) / 56) *
-                  (27 + level * 40)
-              ).toFixed(2)),
+              height: Number(
+                (
+                  4 +
+                  Math.pow(Math.sin(i * 0.39), 2) *
+                    Math.sin((Math.PI * i) / 56) *
+                    (27 + level * 40)
+                ).toFixed(2),
+              ),
               animationDelay: `${-135 * i}ms`,
             }}
           />

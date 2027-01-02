@@ -1,12 +1,14 @@
-# InterviewMate AI
+# AI Smart Interviewer
 
-Practice Smarter. Interview Better. Get Hired.
+Practice a three-minute English or Bangla interview with Piku, a fictional AI career mentor. The public sample uses browser speech. Signed-in candidates can use Gemini Live voice, resume-based interviews, a credit wallet and private PDF reports.
 
-Next.js App Router frontend, FastAPI API, PostgreSQL queue and worker, Supabase Auth and private Storage, Gemini structured text, browser speech, and HarfBuzz-shaped PDF reports.
+The Next.js frontend includes three studio themes and an audio-reactive Piku portrait. FastAPI authenticates Supabase users and issues interview-scoped credentials. PostgreSQL coordinates admission, reservations and report jobs. A separate worker scores the saved transcripts.
 
-## Open the prepared Windows workspace
+## Open the Windows workspace
 
-Use [the local site](http://127.0.0.1:3000), [API docs](http://127.0.0.1:8000/docs) and the **Enter local demo** action. The ignored local environments enable a shared demo candidate with deterministic fixture feedback. Use invented data only. The public hero demo uses sample questions and browser speech in both modes. No real payments are accepted.
+Open [the studio](http://127.0.0.1:3000) or [API docs](http://127.0.0.1:8000/docs). The homepage sample works without an account. In hosted-auth mode, sign in for a private interview. In local demo mode, select **Enter local demo** and use invented data in the shared fixture account.
+
+Existing installations with migration 001 should apply **only** `database/migrations/002_piku.sql` before restarting the API and worker. Fresh databases need both migrations in order. See the [Live configuration guide](docs/gemini-setup.md) and [deployment guide](docs/deployment.md).
 
 The prepared workspace already has its own PostgreSQL cluster, migrated schema, bank, package installation and build. After restarting Windows, open PowerShell in the interviewmate-ai directory and start PostgreSQL if stopped.
 
@@ -43,6 +45,7 @@ Tested with Node 24, Python 3.14 and PostgreSQL 19. Install PostgreSQL's command
 initdb -D .pgdemo -U mate -E UTF8 -A scram-sha-256 -W
 pg_ctl -D .pgdemo -l pg.log -o "-p 55439 -h 127.0.0.1" start
 psql -h 127.0.0.1 -p 55439 -U mate -d postgres -v ON_ERROR_STOP=1 -f database/migrations/001.sql
+psql -h 127.0.0.1 -p 55439 -U mate -d postgres -v ON_ERROR_STOP=1 -f database/migrations/002_piku.sql
 Set-Location backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock

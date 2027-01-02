@@ -25,3 +25,9 @@ For manual verification, choose Bangla, use the text fallback, enter conjuncts a
 ## Optional live smoke
 
 Use only a dedicated HTTPS staging API with a live worker and verified test candidate. The smoke consumes a real interview allowance and configured credits. Check quota, set GEMINI_ATTEMPTS=1, load the bank and supply SMOKE_API_URL including /api, SMOKE_TOKEN with a short-lived staging user access token via a secure environment, and CONFIRM_LIVE_SMOKE=yes. Run `python tests/live_smoke.py` from backend. The script sends synthetic answers through the normal API and waits for a nonfixture assessment. Review usage and ledger records afterward. Remove the temporary environment values. No provider credentials are needed in the smoke client. This checks one session only.
+
+## Piku voice validation
+
+The backend suite also covers scoped session ownership, duplicate live transcript delivery, settlement, and releasing the full hold on a simulated Google 429. Set `PIKU_LIVE_SMOKE=true` to run the optional Google test using the backend key and a disposable local database. It sends invented professional context and a synthetic text turn, then checks for streamed model audio and transcript output. Browser microphone acoustics, account email delivery, OAuth callbacks, and account-specific concurrent provider capacity need separate staging checks.
+
+Set `PIKU_BROWSER_SMOKE=true` to additionally launch Chrome with fake media devices and the real LiveRoom component. It uses an actual scoped Google token, checks incoming WebRTC audio, sends an invented answer, receives the follow-up, and exercises mute, captions, reconnection and ending the call. The browser fixture substitutes the application's transcript endpoints. The PostgreSQL tests separately exercise their authorization and persistence. No candidate account is needed.

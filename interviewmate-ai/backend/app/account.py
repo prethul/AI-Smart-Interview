@@ -155,13 +155,13 @@ def professional(text):
     )
 
 
-def parse(name, data):
+def parse(name, data, extract=professional):
     try:
         if name.endswith(".pdf") and data.startswith(b"%PDF"):
             with pymupdf.open(stream=data, filetype="pdf") as f:
                 if len(f) > 15 or f.needs_pass:
                     raise ValueError()
-                return professional("\n".join(p.get_text()[:6000] for p in f))
+                return extract("\n".join(p.get_text()[:6000] for p in f))
         if name.endswith(".docx") and data.startswith(b"PK"):
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 if (
@@ -169,7 +169,7 @@ def parse(name, data):
                     or sum(x.file_size for x in z.infolist()) > 12000000
                 ):
                     raise ValueError()
-            return professional(
+            return extract(
                 "\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
             )
     except Exception:
@@ -198,6 +198,15 @@ def storage(method, path, data=None):
         "Private storage unavailable",
         503,
     )
+
+
+@router.post("/job-description")
+def job_description(file: UploadFile, u=Depends(account)):
+    data = file.file.read(2097153)
+    check(len(data) <= 2097152, "Maximum upload is 2 MB", 413)
+    text = parse((file.filename or "").lower(), data, extract=clean)
+    check(len(text) > 10, "Choose a readable PDF or DOCX, or paste the job description.", 422)
+    return {"text": text[:1500]}
 
 
 @router.post("/resumes")
